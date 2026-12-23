@@ -244,11 +244,11 @@ public final class MainActivity extends ComponentActivity {
             request(CALIBRATE); return;
         }
         ArrayList<String> missing=new ArrayList<>();
-        if (checkSelfPermission(Manifest.permission.CAMERA)!=0) missing.add(Manifest.permission.CAMERA);
+        if (checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.CAMERA);
         if (kind==LIVE) {
-            if (Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=0)
+            if (Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
                 missing.add(Manifest.permission.POST_NOTIFICATIONS);
-            if (prefs.voice() && checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=0)
+            if (prefs.voice() && checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)
                 missing.add(Manifest.permission.RECORD_AUDIO);
         }
         if (!missing.isEmpty()) requestPermissions(missing.toArray(new String[0]),kind);

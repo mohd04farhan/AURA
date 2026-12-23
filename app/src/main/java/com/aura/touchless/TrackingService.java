@@ -1,5 +1,6 @@
 package com.aura.touchless;
 
+import android.content.pm.PackageManager;
 import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -74,7 +75,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
         access=AuraAccessibility.get();
         rotation=Prefs.rotation(this);
         voiceEnabled=prefs.voice() && Voice.available(this)
-                && checkSelfPermission(Manifest.permission.RECORD_AUDIO)==0;
+                && checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED;
         channel(this);
         Notification notification=notice();
         if (Build.VERSION.SDK_INT>=30) {
@@ -82,7 +83,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
             if (voiceEnabled) types|=ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
             startForeground(ID,notification,types);
         } else startForeground(ID,notification);
-        if (access==null || !access.unlocked() || checkSelfPermission(Manifest.permission.CAMERA)!=0) {
+        if (access==null || !access.unlocked() || checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED) {
             end("Unlock phone and check camera and accessibility access.");
             return;
         }
@@ -98,7 +99,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
         screen=new ForegroundGuard();
         ContextCompat.registerReceiver(this,screen,new IntentFilter(Intent.ACTION_SCREEN_OFF),
                 ContextCompat.RECEIVER_NOT_EXPORTED);
-        access.attach(this,allowed,voiceEnabled);
+        access.attach(this,allowed,voiceEnabled,motion.mode==Motion.Mode.EYES);
         startCamera();
         ui.postDelayed(check,350);
     }

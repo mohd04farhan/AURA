@@ -109,6 +109,12 @@ final class Motion {
         }
 
         Signals.Pose pose=hand.pose;
+        // A curled index can look like a fist while the thumb is still touching it.
+        // Require release before interpreting a held pinch as a navigation gesture.
+        if (held && hand.gap<.48f) {
+            label="Release pinch";
+            return output();
+        }
         if (mode==Mode.HAND) {
             // Freeze the last aim during a closing pinch to avoid a drifting tap.
             if (!tracked || (hand.gap>.39f && !held && pose!=TWO && pose!=FIST)) {

@@ -1,5 +1,6 @@
 package com.aura.touchless;
 
+import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.os.Bundle;
@@ -74,7 +75,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
 
     @Override protected void onStart() {
         super.onStart();
-        if (TrackingService.live!=null || checkSelfPermission(android.Manifest.permission.CAMERA)!=0) {
+        if (TrackingService.live!=null || checkSelfPermission(android.Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED) {
             finish(); return;
         }
         if (motion!=null) motion.reset();

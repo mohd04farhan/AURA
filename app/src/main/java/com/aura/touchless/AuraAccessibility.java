@@ -18,6 +18,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.util.Set;
+import java.util.ArrayList;
 import static com.aura.touchless.Ui.*;
 
 /** All entry points, including window events and gesture dispatch, run on the main looper. */
@@ -31,6 +32,7 @@ public final class AuraAccessibility extends AccessibilityService {
     private LinearLayout control;
     private TextView status;
     private Button pause, mic;
+    private final ArrayList<Button> shortcuts=new ArrayList<>();
     private String foreground;
     private long changed, dispatched;
     private Set<String> allowed;
@@ -70,7 +72,7 @@ public final class AuraAccessibility extends AccessibilityService {
         return p;
     }
 
-    void attach(TrackingService service, Set<String> apps, boolean voice) {
+    void attach(TrackingService service, Set<String> apps, boolean voice, boolean eyeOnly) {
         if (session!=null) throw new IllegalStateException("Session already open");
         session=service;
         foreground=null;
@@ -99,11 +101,41 @@ public final class AuraAccessibility extends AccessibilityService {
         }
         part(buttons,button(this,"Stop",RED,v -> service.end("Tracking stopped")),1.4f,3);
         add(control,buttons,3);
+        if (eyeOnly) {
+            LinearLayout nav=row(this);
+            // Eyes-only users can wink on these keys instead of raising a hand.
+            navKey(nav,"Back",Motion.Action.BACK);
+            navKey(nav,"Home",Motion.Action.HOME);
+            navKey(nav,"↑",Motion.Action.UP);
+            navKey(nav,"↓",Motion.Action.DOWN);
+            add(control,nav,3);
+        }
+        for (int i=0;i<buttons.getChildCount();i++) shortcuts.add((Button)buttons.getChildAt(i));
         atTop=true;
-        var p=params(dp(this,voice ? 290 : 232),-2,true);
+        var p=params(dp(this,voice || eyeOnly ? 296 : 244),-2,true);
         p.gravity=Gravity.TOP|Gravity.CENTER_HORIZONTAL;
         p.y=dp(this,8);
         windows.addView(control,p);
+    }
+
+    private void navKey(LinearLayout row, String label, Motion.Action action) {
+        Button key=button(this,label,PANEL,v -> perform(action));
+        key.setContentDescription(action.name());
+        part(row,key,1,row.getChildCount()==0 ? 0 : 3);
+        shortcuts.add(key);
+    }
+
+    private boolean shortcutAt(float x, float y) {
+        int[] origin=new int[2];
+        for (Button b:shortcuts) {
+            b.getLocationOnScreen(origin);
+            if (b.isShown() && b.isEnabled() && x>=origin[0] && x<origin[0]+b.getWidth()
+                    && y>=origin[1] && y<origin[1]+b.getHeight()) {
+                // Dispatch to our own controls directly. Never touch the app underneath.
+                return b.performClick();
+            }
+        }
+        return false;
     }
 
     private void place() {
@@ -125,7 +157,7 @@ public final class AuraAccessibility extends AccessibilityService {
         long now=SystemClock.elapsedRealtime();
         if (!canAct() || !session.active() || now-dispatched<450 || !pointer.isAttachedToWindow()
                 || pointer.getHeight()<=2 || pointer.getWidth()<=2) return false;
-        dispatched=now;
+        if (action!=Motion.Action.TAP) dispatched=now;
         switch (action) {
             case HOME: return performGlobalAction(GLOBAL_ACTION_HOME);
             case BACK: return performGlobalAction(GLOBAL_ACTION_BACK);
@@ -145,7 +177,12 @@ public final class AuraAccessibility extends AccessibilityService {
         if (tap) {
             if (pointer.cursor==null || !pointer.cursor.visible) return false;
             float x=at[0]+pointer.px(), y=at[1]+pointer.py();
-            if (bar.contains((int)x,(int)y)) return false;
+            if (bar.contains((int)x,(int)y)) {
+                boolean handled=shortcutAt(x,y);
+                dispatched=now;
+                return handled;
+            }
+            dispatched=now;
             path.moveTo(x,y);
         } else {
             float x=at[0]+pointer.getWidth()*.5f;
@@ -166,6 +203,7 @@ public final class AuraAccessibility extends AccessibilityService {
         session=null;
         foreground=null;
         allowed=null;
+        shortcuts.clear();
         remove(control);
         remove(pointer);
         control=null; status=null; pause=null; mic=null; pointer=null;

@@ -40,6 +40,12 @@ public final class ControlTest {
         m.update(2300,CLOSE,null);
         eq(m.update(2400,CLOSE,null).action,TAP);
     }
+    @Test public void curledPinchCannotBecomeHome() {
+        Motion m=warm(HAND);
+        m.update(600,CLOSE,null);
+        eq(m.update(700,CLOSE,null).action,TAP);
+        for (int t=800;t<2800;t+=100) eq(m.update(t,pose(FIST,.2f),null).action,NONE);
+    }
     @Test public void noPinchAtStartup() {
         Motion m=new Motion(HAND,null);
         for (int t=0;t<1800;t+=100) eq(m.update(t,CLOSE,null).action,NONE);

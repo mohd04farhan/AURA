@@ -25,6 +25,7 @@ jobs:
         run: bash scripts/models.sh
       - name: Compile, lint and run control tests
         run: |
+          trap 'if [[ -f app/build/reports/lint-results-debug.txt ]]; then grep -E "Warning:|Error:|errors?, [0-9]+ warnings?" app/build/reports/lint-results-debug.txt || true; fi' EXIT
           gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
           grep -h '<testsuite ' app/build/test-results/testDebugUnitTest/*.xml
       - name: Check APK signature and assets
