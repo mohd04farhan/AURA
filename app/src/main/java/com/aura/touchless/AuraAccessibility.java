@@ -1,17 +1,195 @@
 package com.aura.touchless;
+
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;
+import android.app.KeyguardManager;
+import android.content.Intent;
 import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
-public class AuraAccessibility extends AccessibilityService {
- private static volatile AuraAccessibility instance;
- protected void onServiceConnected(){instance=this;}
- public void onAccessibilityEvent(AccessibilityEvent e){}
- public void onInterrupt(){}
- public void onDestroy(){instance=null;super.onDestroy();}
- public static boolean available(){return instance!=null;}
- public static boolean tap(float x,float y){AuraAccessibility s=instance;if(s==null)return false;Path p=new Path();p.moveTo(x,y);return s.dispatchGesture(new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(p,0,80)).build(),null,null);}
- public static boolean swipe(float x,float y,float endX,float endY){AuraAccessibility s=instance;if(s==null)return false;Path p=new Path();p.moveTo(x,y);p.lineTo(endX,endY);return s.dispatchGesture(new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(p,0,350)).build(),null,null);}
- public static boolean home(){AuraAccessibility s=instance;return s!=null&&s.performGlobalAction(GLOBAL_ACTION_HOME);}
- public static boolean back(){AuraAccessibility s=instance;return s!=null&&s.performGlobalAction(GLOBAL_ACTION_BACK);}
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.util.Set;
+import static com.aura.touchless.Ui.*;
+
+/** All entry points, including window events and gesture dispatch, run on the main looper. */
+public final class AuraAccessibility extends AccessibilityService {
+    private static AuraAccessibility current;
+    static AuraAccessibility get() { return current; }
+
+    private TrackingService session;
+    private WindowManager windows;
+    private Pointer pointer;
+    private LinearLayout control;
+    private TextView status;
+    private Button pause, mic;
+    private String foreground;
+    private long changed, dispatched;
+    private Set<String> allowed;
+    private boolean atTop=true;
+
+    @Override protected void onServiceConnected() {
+        super.onServiceConnected();
+        current=this;
+    }
+
+    @Override public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (session==null || event.getEventType()!=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
+        CharSequence pkg=event.getPackageName();
+        foreground=pkg==null ? null : pkg.toString();
+        changed=SystemClock.elapsedRealtime();
+        pointer.setCursor(null);
+        session.windowChanged();
+    }
+
+    boolean unlocked() {
+        return getSystemService(PowerManager.class).isInteractive()
+                && !getSystemService(KeyguardManager.class).isKeyguardLocked();
+    }
+
+    boolean canAct() {
+        return session!=null && SystemClock.elapsedRealtime()-changed>600
+                && Guard.allowed(foreground,allowed,!unlocked());
+    }
+
+    private WindowManager.LayoutParams params(int width, int height, boolean touchable) {
+        int flags=WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
+        if (!touchable) flags|=WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        var p=new WindowManager.LayoutParams(width,height,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,flags,PixelFormat.TRANSLUCENT);
+        p.gravity=Gravity.TOP|Gravity.LEFT;
+        return p;
+    }
+
+    void attach(TrackingService service, Set<String> apps, boolean voice) {
+        if (session!=null) throw new IllegalStateException("Session already open");
+        session=service;
+        foreground=null;
+        allowed=apps;
+        windows=getSystemService(WindowManager.class);
+        pointer=new Pointer(this);
+        windows.addView(pointer,params(-1,-1,false));
+        control=stack(this,4);
+        control.setBackground(box(this,0xf50f1b2a,EDGE,16));
+        status=text(this,"AURA  •  Starting",12,MINT,true);
+        status.setGravity(Gravity.CENTER);
+        status.setMaxLines(2);
+        add(control,status,1);
+        LinearLayout buttons=row(this);
+        Button move=button(this,"↕",PANEL,v -> {
+            atTop=!atTop;
+            place();
+        });
+        move.setContentDescription("Move controls to opposite edge");
+        part(buttons,move,1,0);
+        pause=button(this,"Pause",PANEL,v -> service.togglePause());
+        part(buttons,pause,1.65f,3);
+        if (voice) {
+            mic=button(this,"Mic",PANEL,v -> service.listen());
+            part(buttons,mic,1.15f,3);
+        }
+        part(buttons,button(this,"Stop",RED,v -> service.end("Tracking stopped")),1.4f,3);
+        add(control,buttons,3);
+        atTop=true;
+        var p=params(dp(this,voice ? 290 : 232),-2,true);
+        p.gravity=Gravity.TOP|Gravity.CENTER_HORIZONTAL;
+        p.y=dp(this,8);
+        windows.addView(control,p);
+    }
+
+    private void place() {
+        var p=(WindowManager.LayoutParams)control.getLayoutParams();
+        p.gravity=(atTop ? Gravity.TOP : Gravity.BOTTOM)|Gravity.CENTER_HORIZONTAL;
+        windows.updateViewLayout(control,p);
+    }
+
+    void render(Motion.Output current, String message, boolean paused) {
+        if (session==null) return;
+        pointer.setCursor(current);
+        if (!message.contentEquals(status.getText())) status.setText(message);
+        String next=paused ? "Resume" : "Pause";
+        if (!next.contentEquals(pause.getText())) pause.setText(next);
+        if (mic!=null) mic.setEnabled(!paused);
+    }
+
+    boolean perform(Motion.Action action) {
+        long now=SystemClock.elapsedRealtime();
+        if (!canAct() || !session.active() || now-dispatched<450 || !pointer.isAttachedToWindow()
+                || pointer.getHeight()<=2 || pointer.getWidth()<=2) return false;
+        dispatched=now;
+        switch (action) {
+            case HOME: return performGlobalAction(GLOBAL_ACTION_HOME);
+            case BACK: return performGlobalAction(GLOBAL_ACTION_BACK);
+            case RECENTS: return performGlobalAction(GLOBAL_ACTION_RECENTS);
+            case TAP: case UP: case DOWN: break;
+            default: return false;
+        }
+        int[] at=new int[2];
+        pointer.getLocationOnScreen(at);
+        Path path=new Path();
+        boolean tap=action==Motion.Action.TAP;
+        Rect bar=new Rect();
+        int[] barAt=new int[2];
+        control.getLocationOnScreen(barAt);
+        bar.set(barAt[0],barAt[1],barAt[0]+control.getWidth(),barAt[1]+control.getHeight());
+        bar.inset(-dp(this,4),-dp(this,4));
+        if (tap) {
+            if (pointer.cursor==null || !pointer.cursor.visible) return false;
+            float x=at[0]+pointer.px(), y=at[1]+pointer.py();
+            if (bar.contains((int)x,(int)y)) return false;
+            path.moveTo(x,y);
+        } else {
+            float x=at[0]+pointer.getWidth()*.5f;
+            float top=Math.max(at[1]+pointer.getHeight()*.25f,atTop ? bar.bottom+1 : 0);
+            float bottom=Math.min(at[1]+pointer.getHeight()*.75f,
+                    atTop ? Float.MAX_VALUE : bar.top-1);
+            if (bottom-top < dp(this,40)) return false;
+            boolean down=action==Motion.Action.DOWN;
+            path.moveTo(x,down ? bottom : top);
+            path.lineTo(x,down ? top : bottom);
+        }
+        GestureDescription.StrokeDescription stroke=new GestureDescription.StrokeDescription(path,0,tap ? 65 : 320);
+        return dispatchGesture(new GestureDescription.Builder().addStroke(stroke).build(),null,null);
+    }
+
+    void detach(TrackingService source) {
+        if (session!=source) return;
+        session=null;
+        foreground=null;
+        allowed=null;
+        remove(control);
+        remove(pointer);
+        control=null; status=null; pause=null; mic=null; pointer=null;
+    }
+
+    private void remove(View v) {
+        if (v!=null && v.getParent()!=null) {
+            try { windows.removeViewImmediate(v); } catch (IllegalArgumentException ignored) {}
+        }
+    }
+
+    @Override public void onInterrupt() {
+        if (session!=null) session.end("Accessibility interrupted");
+    }
+    private void disconnect() {
+        if (current==this) current=null;
+        if (session!=null) session.end("Accessibility disconnected");
+    }
+    @Override public boolean onUnbind(Intent i) {
+        disconnect();
+        return super.onUnbind(i);
+    }
+    @Override public void onDestroy() {
+        disconnect();
+        super.onDestroy();
+    }
 }

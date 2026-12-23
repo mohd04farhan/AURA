@@ -1,0 +1,80 @@
+package com.aura.touchless;
+
+/** All distances used for classification are in units of image width. */
+final class Signals {
+    enum Pose { POINT, TWO, PALM, FIST, OTHER }
+
+    static final class Hand {
+        final float x, y, gap;
+        final Pose pose;
+        Hand(float x, float y, float gap, Pose pose) {
+            this.x = x;
+            this.y = y;
+            this.gap = gap;
+            this.pose = pose;
+        }
+    }
+
+    static final class Eyes {
+        final float x, y, right, left;
+        Eyes(float x, float y, float right, float left) {
+            this.x = x;
+            this.y = y;
+            this.right = right;
+            this.left = left;
+        }
+        boolean usable() {
+            return right > .10f && left > .10f;
+        }
+    }
+
+    private static float length(float[] p, int a, int b) {
+        return (float) Math.hypot(p[2*a] - p[2*b], p[2*a+1] - p[2*b+1]);
+    }
+
+    private static boolean up(float[] p, int tip, float palm) {
+        return length(p, tip, 0) > length(p, tip-2, 0) + .16f*palm
+                && length(p, tip, tip-3) > 1.3f*length(p, tip-2, tip-3);
+    }
+
+    static Hand hand(float[] p, float aspect) {
+        if (p == null || p.length < 42 || aspect <= 0) return null;
+        float palm = Math.max(length(p, 5, 17), length(p, 0, 9));
+        if (palm < .075f || !Float.isFinite(palm)) return null;
+        boolean i = up(p, 8, palm), m = up(p, 12, palm);
+        boolean r = up(p, 16, palm), l = up(p, 20, palm);
+        float gap = length(p, 4, 8) / palm;
+        float x = 1f-p[16], y = p[17]/aspect; // Mirror the front camera once.
+        if (!Float.isFinite(x + y + gap)) return null;
+        Pose pose = Pose.OTHER;
+        if (i && m && r && l) pose = Pose.PALM;
+        else if (i && m && !r && !l && gap > .45f) pose = Pose.TWO;
+        else if (i && !m) pose = Pose.POINT;
+        else if (!i && !m && !r && !l
+                && length(p, 8, 0) < 1.08f*palm && length(p, 12, 0) < 1.08f*palm
+                && length(p, 16, 0) < 1.08f*palm && length(p, 20, 0) < 1.08f*palm) {
+            pose = Pose.FIST;
+        }
+        return new Hand(x, y, gap, pose);
+    }
+
+    // Project iris displacement into an eye-local basis to compensate for roll.
+    private static float[] eye(float[] p, int a, int b, int iris, int top, int bottom) {
+        float d = length(p, a, b);
+        if (d < .024f) return null;
+        float ux = (p[2*b]-p[2*a])/d, uy = (p[2*b+1]-p[2*a+1])/d;
+        float x = (p[2*iris] - (p[2*a]+p[2*b])*.5f)/d;
+        float y = (p[2*iris+1] - (p[2*a+1]+p[2*b+1])*.5f)/d;
+        return new float[]{ux*x+uy*y, -uy*x+ux*y, length(p, top, bottom)/d};
+    }
+
+    static Eyes eyes(float[] p) {
+        if (p == null || p.length < 956) return null;
+        float[] r = eye(p, 33, 133, 468, 159, 145);
+        float[] l = eye(p, 362, 263, 473, 386, 374);
+        if (r == null || l == null) return null;
+        float x = (r[0]+l[0])*.5f, y = (r[1]+l[1])*.5f;
+        if (!Float.isFinite(x+y+r[2]+l[2]) || Math.abs(x) > .56f || Math.abs(y) > .6f) return null;
+        return new Eyes(x, y, r[2], l[2]);
+    }
+}

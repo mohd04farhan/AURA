@@ -1,1 +1,12 @@
-<resources><string name="accessibility_description">AURA performs user-directed touch gestures and navigation. Enable only when you want touchless control.</string></resources>
+<resources>
+    <string name="accessibility_description">AURA shows a pointer and sends your gestures to Home and selected apps. It uses the foreground app name to limit input and does not request screen text. Start each session in AURA. Use Stop on the floating bar or notification.</string>
+    <style name="AuraTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#080E19</item>
+        <item name="android:colorAccent">#64F2CD</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:navigationBarColor">#080E19</item>
+        <item name="android:statusBarColor">#080E19</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+</resources>

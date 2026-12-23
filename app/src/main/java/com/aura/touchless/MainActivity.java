@@ -1,26 +1,323 @@
 package com.aura.touchless;
+
 import android.Manifest;
+import android.app.AlertDialog;
+import android.app.NotificationManager;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
-import android.graphics.*;
-import android.view.*;
-import android.widget.*;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.view.View;
+import android.widget.Button;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+
 import androidx.activity.ComponentActivity;
-import androidx.camera.core.*;
-import androidx.camera.lifecycle.ProcessCameraProvider;
-import androidx.camera.view.PreviewView;
-import androidx.core.content.ContextCompat;
-import com.google.mediapipe.framework.image.BitmapImageBuilder;
-import com.google.mediapipe.tasks.core.BaseOptions;
-import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker;
-import java.util.concurrent.Executors;
-public class MainActivity extends ComponentActivity {
- PreviewView preview; TextView status; Dot dot; HandLandmarker model; ProcessCameraProvider camera;
- final java.util.concurrent.ExecutorService worker=Executors.newSingleThreadExecutor();
- volatile boolean running;
- public void onCreate(Bundle b){super.onCreate(b); FrameLayout root=new FrameLayout(this);preview=new PreviewView(this);root.addView(preview);dot=new Dot();root.addView(dot);LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(24,80,24,16);panel.setBackgroundColor(0xCC102030);status=new TextView(this);status.setTextColor(0xFF67E8F9);status.setText("AURA | Ready");panel.addView(status);Button btn=new Button(this);btn.setText("Start / Stop");panel.addView(btn);root.addView(panel,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));setContentView(root);btn.setOnClickListener(v->{if(running){running=false;if(camera!=null)camera.unbindAll();dot.visible=false;dot.invalidate();status.setText("Paused");}else if(checkSelfPermission(Manifest.permission.CAMERA)!=0)requestPermissions(new String[]{Manifest.permission.CAMERA},1);else start();});}
- public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r==1&&g.length>0&&g[0]==0)start();}
- void start(){try{if(model==null)model=HandLandmarker.createFromOptions(this,HandLandmarker.HandLandmarkerOptions.builder().setBaseOptions(BaseOptions.builder().setModelAssetPath("hand_landmarker.task").build()).build());running=true;var f=ProcessCameraProvider.getInstance(this);f.addListener(()->{try{if(!running)return;camera=f.get();Preview p=new Preview.Builder().build();p.setSurfaceProvider(preview.getSurfaceProvider());ImageAnalysis a=new ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build();a.setAnalyzer(worker,this::track);camera.unbindAll();camera.bindToLifecycle(this,CameraSelector.DEFAULT_FRONT_CAMERA,p,a);status.setText("Show your hand");}catch(Exception e){running=false;status.setText(e.toString());}},ContextCompat.getMainExecutor(this));}catch(Exception e){running=false;status.setText(e.toString());}}
- void track(ImageProxy frame){try{if(!running)return;Bitmap raw=frame.toBitmap();Matrix m=new Matrix();m.postRotate(frame.getImageInfo().getRotationDegrees());Bitmap rotated=Bitmap.createBitmap(raw,0,0,raw.getWidth(),raw.getHeight(),m,true);var result=model.detect(new BitmapImageBuilder(rotated).build());if(result.landmarks().isEmpty()){runOnUiThread(()->{dot.visible=false;dot.invalidate();});return;}var pts=result.landmarks().get(0);var i=pts.get(8);var t=pts.get(4);boolean pinch=Math.hypot(i.x()-t.x(),i.y()-t.y())<.04;runOnUiThread(()->{if(!running)return;dot.x=1-i.x();dot.y=i.y();dot.pinch=pinch;dot.visible=true;dot.invalidate();status.setText(pinch?"Pinch detected":"Hand detected");});}catch(Exception e){runOnUiThread(()->status.setText(e.toString()));}finally{frame.close();}}
- class Dot extends View{float x,y;boolean visible,pinch;Paint p=new Paint(3);Dot(){super(MainActivity.this);}protected void onDraw(Canvas c){if(visible){p.setColor(pinch?0xFF00FF88:0xFF67E8F9);c.drawCircle(x*getWidth(),y*getHeight(),20,p);}}}
- protected void onDestroy(){running=false;if(camera!=null)camera.unbindAll();worker.execute(()->{if(model!=null)model.close();});worker.shutdown();super.onDestroy();}
+import androidx.lifecycle.Lifecycle;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.TreeMap;
+import static com.aura.touchless.Ui.*;
+
+/** Dashboard. System control is always started by an explicit action while visible. */
+public final class MainActivity extends ComponentActivity {
+    private static final int LIVE=11, PRACTICE=12, CALIBRATE=13;
+    private final Handler ui=new Handler(Looper.getMainLooper());
+    private final Button[] modes=new Button[3];
+    private Prefs prefs;
+    private TextView state, info, scope, permissions, title;
+    private Button practice, start, calibrate, accessibility, choose, clear;
+    private Switch saver, voice;
+    private boolean speech;
+    private long startingUntil;
+
+    @Override public void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        prefs=new Prefs(this);
+        TrackingService.channel(this);
+        speech=Voice.available(this);
+        if (!speech) prefs.data.edit().putBoolean("voice",false).apply();
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
+
+        ScrollView scroll=new ScrollView(this);
+        scroll.setBackgroundColor(BG);
+        safeInsets(scroll);
+        LinearLayout body=stack(this,20);
+        scroll.addView(body);
+        setContentView(scroll);
+
+        LinearLayout header=row(this);
+        ImageView logo=new ImageView(this);
+        logo.setImageResource(R.drawable.ic_aura);
+        header.addView(logo,dp(this,42),dp(this,42));
+        TextView brand=text(this,"AURA",24,WHITE,true);
+        brand.setLetterSpacing(.14f);
+        part(header,brand,1,10);
+        TextView badge=text(this,"V2  /  BETA",11,MINT,true);
+        badge.setLetterSpacing(.1f);
+        header.addView(badge);
+        add(body,header,2);
+
+        LinearLayout hero=card();
+        state=text(this,"ON DEVICE",12,MINT,true);
+        state.setLetterSpacing(.08f);
+        add(hero,state,0);
+        title=text(this,"Choose a control",24,WHITE,true);
+        add(hero,title,8);
+        LinearLayout selector=row(this);
+        String[] labels={"Hand","Eyes","Hybrid"};
+        for (int i=0;i<3;i++) {
+            Motion.Mode mode=Motion.Mode.values()[i];
+            modes[i]=button(this,labels[i],BG,v -> {
+                prefs.data.edit().putString("mode",mode.name()).apply();
+                refresh();
+            });
+            part(selector,modes[i],1,i==0 ? 0 : 5);
+        }
+        add(hero,selector,16);
+        info=text(this,"",15,MUTED,false);
+        add(hero,info,14);
+        calibrate=button(this,"Calibrate eyes",EDGE,v -> request(CALIBRATE));
+        add(hero,calibrate,12);
+        start=button(this,"Start control",MINT,v -> {
+            var s=TrackingService.live;
+            if (s!=null) {
+                s.end("Tracking stopped");
+                startingUntil=0;
+                refresh();
+            } else showStart();
+        });
+        add(hero,start,16);
+        practice=button(this,"Practice",BG,v -> {
+            var s=TrackingService.live;
+            if (s!=null) { s.togglePause(); refresh(); }
+            else request(PRACTICE);
+        });
+        add(hero,practice,8);
+        add(body,hero,20);
+
+        add(body,heading("Phone access"),23);
+        LinearLayout setup=card();
+        scope=text(this,"",15,WHITE,true);
+        add(setup,scope,0);
+        add(setup,text(this,"Use control only on Home and apps you select. Leave private, payment and sign-in screens out.",14,MUTED,false),6);
+        choose=button(this,"Choose apps",BG,v -> chooseApps());
+        add(setup,choose,12);
+        permissions=text(this,"",14,MUTED,false);
+        add(setup,permissions,18);
+        accessibility=button(this,"Accessibility settings",BG,v -> explain());
+        add(setup,accessibility,10);
+        add(body,setup,10);
+
+        add(body,heading("Session settings"),23);
+        LinearLayout options=card();
+        saver=option("Battery saver","saver",prefs.saver());
+        voice=option("One-command mic","voice",prefs.voice());
+        add(options,saver,0);
+        add(options,text(this,"Limit analysis to about 12 frames per second.",14,MUTED,false),2);
+        add(options,voice,14);
+        add(options,text(this,speech ? "Press Mic for a single offline command in English (India)." :
+                "On-device speech recognition is unavailable on this phone.",14,MUTED,false),2);
+        clear=button(this,"Clear eye calibration",BG,v -> {
+            prefs.clearEyes(); refresh();
+            toast("Eye calibration cleared");
+        });
+        add(options,clear,16);
+        add(body,options,10);
+
+        add(body,heading("Gesture guide"),22);
+        LinearLayout guide=card();
+        guide(guide,"Point & pinch","Aim with one index finger. Touch thumb to index briefly, then separate to rearm.");
+        guide(guide,"Scroll & navigate","Slide two fingers up or down. Slide left for Back or right for Recents. Lower them between moves.");
+        guide(guide,"Home & pause","Hold a fist for 1.3 seconds for Home. Hold an open palm for 1.1 seconds to pause.");
+        guide(guide,"Eyes & hybrid","Keep the phone still. In Eyes mode, close one eye for 0.5–1 second and reopen to tap. In Hybrid, look and pinch. Close both eyes for 2 seconds to pause.");
+        guide(guide,"Voice","Press Mic and say Home, Back, Recent apps, Scroll up, Scroll down, Pause or Stop.");
+        guide(guide,"End a session","Use Stop in the floating bar or notification. Tap ↕ to move the bar. Screen lock and rotation end tracking.");
+        add(body,guide,10);
+        add(body,text(this,"Front camera processing stays on this phone. Only preferences, selected apps and calibration numbers are saved.",13,MUTED,false),18);
+    }
+
+    private TextView heading(String s) { return text(this,s,19,WHITE,true); }
+    private LinearLayout card() {
+        var view=stack(this,16);
+        view.setBackground(box(this,PANEL,EDGE,20));
+        return view;
+    }
+    private void guide(LinearLayout group,String name,String how) {
+        add(group,text(this,name,15,MINT,true),group.getChildCount()==0 ? 0 : 16);
+        add(group,text(this,how,14,MUTED,false),4);
+    }
+    private Switch option(String name,String key,boolean value) {
+        Switch sw=new Switch(this);
+        sw.setText(name);
+        sw.setTextSize(16);
+        sw.setTextColor(WHITE);
+        sw.setMinHeight(dp(this,48));
+        sw.setChecked(value);
+        sw.setOnCheckedChangeListener((v,checked) -> prefs.data.edit().putBoolean(key,checked).apply());
+        return sw;
+    }
+    private void toast(String s) { Toast.makeText(this,s,Toast.LENGTH_LONG).show(); }
+
+    private void refresh() {
+        var service=TrackingService.live;
+        boolean running=service!=null;
+        if (running) startingUntil=0;
+        boolean pending=android.os.SystemClock.elapsedRealtime()<startingUntil;
+        boolean idle=!running && !pending;
+        Motion.Mode mode=prefs.mode();
+        boolean gaze=mode!=Motion.Mode.HAND;
+        boolean calibrated=prefs.cal(Prefs.rotation(this))!=null;
+        state.setText(running ? service.summary() : (pending ? "Starting…" : TrackingService.lastMessage));
+        title.setText(running ? "Control session" : "Choose a control");
+        for (int i=0;i<3;i++) {
+            boolean selected=i==mode.ordinal();
+            if (selected!=modes[i].isSelected() || modes[i].getTag()==null) {
+                modes[i].setSelected(selected); modes[i].setTag("ready");
+                skin(modes[i],selected ? MINT : BG);
+            }
+            modes[i].setEnabled(idle);
+        }
+        String guide=switch (mode) {
+            case HAND -> "Point with your index finger and pinch to tap.";
+            case EYES -> "Look to aim. Hold one wink, then reopen to tap.";
+            case HYBRID -> "Look to aim. Pinch to tap. Use two fingers to scroll.";
+        };
+        info.setText(running ? "Go to Home or open a chosen app. Use the floating bar to pause or stop." :
+                guide+(gaze ? (calibrated ? " Calibration saved for this orientation." : " Calibrate before use.") : ""));
+        calibrate.setVisibility(gaze && idle ? View.VISIBLE : View.GONE);
+        calibrate.setText(calibrated ? "Recalibrate eyes" : "Calibrate eyes");
+        start.setText(running ? "Stop tracking" : "Start phone control");
+        if (start.getTag()==null || !start.getTag().equals(running)) {
+            skin(start,running ? RED : MINT); start.setTag(running);
+        }
+        start.setEnabled(!pending);
+        practice.setText(running ? (service.active() ? "Pause" : "Resume") : "Practice inside AURA");
+        practice.setEnabled(!pending);
+        boolean enabled=AuraAccessibility.get()!=null;
+        int count=prefs.selected().size();
+        scope.setText("Home + "+count+(count==1 ? " chosen app" : " chosen apps"));
+        permissions.setText(enabled ? "Accessibility connected" : "Accessibility off  •  Practice still works");
+        permissions.setTextColor(enabled ? MINT : AMBER);
+        for (View v:new View[]{accessibility,choose,saver,clear}) v.setEnabled(idle);
+        voice.setEnabled(idle && speech);
+    }
+
+    private final Runnable tick=new Runnable() {
+        @Override public void run() { refresh(); ui.postDelayed(this,700); }
+    };
+    @Override protected void onResume() { super.onResume(); ui.removeCallbacks(tick); tick.run(); }
+    @Override protected void onPause() { ui.removeCallbacks(tick); super.onPause(); }
+
+    private void explain() {
+        new AlertDialog.Builder(this).setTitle("Allow touchless input?")
+                .setMessage("AURA uses Accessibility to identify the foreground app, show a cursor and perform gestures such as taps and Home. It does not request screen contents. Enable AURA V2 only if you want this access. You can turn it off here at any time.")
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton("Open settings",(d,i) -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
+                .show();
+    }
+
+    private void showStart() {
+        if (AuraAccessibility.get()==null) { explain(); return; }
+        if (prefs.mode()!=Motion.Mode.HAND && prefs.cal(Prefs.rotation(this))==null) {
+            request(CALIBRATE); return;
+        }
+        new AlertDialog.Builder(this).setTitle("Start phone control?")
+                .setMessage("AURA will keep using your front camera while you use other apps. Gestures can tap by mistake. Start on Home. Avoid passwords and purchases. Stop using the floating bar or notification."
+                        +(prefs.voice() ? "\n\nMic is enabled for one command per press." : ""))
+                .setPositiveButton("Start",(d,i) -> request(LIVE)).setNegativeButton("Cancel",null).show();
+    }
+
+    private void request(int kind) {
+        if (TrackingService.live!=null) return;
+        if (kind!=CALIBRATE && prefs.mode()!=Motion.Mode.HAND && prefs.cal(Prefs.rotation(this))==null) {
+            request(CALIBRATE); return;
+        }
+        ArrayList<String> missing=new ArrayList<>();
+        if (checkSelfPermission(Manifest.permission.CAMERA)!=0) missing.add(Manifest.permission.CAMERA);
+        if (kind==LIVE) {
+            if (Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=0)
+                missing.add(Manifest.permission.POST_NOTIFICATIONS);
+            if (prefs.voice() && checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=0)
+                missing.add(Manifest.permission.RECORD_AUDIO);
+        }
+        if (!missing.isEmpty()) requestPermissions(missing.toArray(new String[0]),kind);
+        else launch(kind);
+    }
+
+    @Override public void onRequestPermissionsResult(int code,String[] names,int[] results) {
+        super.onRequestPermissionsResult(code,names,results);
+        if (code!=LIVE && code!=PRACTICE && code!=CALIBRATE) return;
+        if (results.length==0) return;
+        for (int result:results) if (result!=PackageManager.PERMISSION_GRANTED) {
+            new AlertDialog.Builder(this).setTitle("Permission missing")
+                    .setMessage("Practice needs the camera. Live control also uses notifications for Stop. Turn off the optional mic if you prefer.")
+                    .setNegativeButton("Close",null).setPositiveButton("App details",(d,i) ->
+                        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.parse("package:"+getPackageName())))).show();
+            return;
+        }
+        // Permission callbacks may arrive just before the activity returns to RESUMED.
+        getWindow().getDecorView().post(() -> launch(code));
+    }
+
+    private void launch(int kind) {
+        if (isFinishing() || isDestroyed() || TrackingService.live!=null) return;
+        if (!getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) {
+            toast("Permissions saved. Tap again when ready."); return;
+        }
+        if (kind!=LIVE) {
+            startActivity(new Intent(this,PracticeActivity.class).putExtra("calibrate",kind==CALIBRATE));
+            return;
+        }
+        if (AuraAccessibility.get()==null) { explain(); return; }
+        NotificationManager n=getSystemService(NotificationManager.class);
+        if (!n.areNotificationsEnabled() || n.getNotificationChannel(TrackingService.CHANNEL).getImportance()==NotificationManager.IMPORTANCE_NONE) {
+            toast("Turn on AURA notifications for the Stop control.");
+            startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));
+            return;
+        }
+        try {
+            startForegroundService(new Intent(this,TrackingService.class).setAction(TrackingService.START));
+            startingUntil=android.os.SystemClock.elapsedRealtime()+2500;
+            refresh();
+        } catch (RuntimeException e) { toast("Open AURA in the foreground and retry."); }
+    }
+
+    private void chooseApps() {
+        var pm=getPackageManager();
+        var intent=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        var map=new TreeMap<String,String>(String.CASE_INSENSITIVE_ORDER);
+        var selected=prefs.selected();
+        String launcher=Prefs.launcher(this);
+        for (var app:pm.queryIntentActivities(intent,0)) {
+            String pkg=app.activityInfo.packageName;
+            if (Guard.selectable(pkg) && !pkg.equals(launcher)) {
+                map.put(app.loadLabel(pm)+"\n"+pkg,pkg);
+            }
+        }
+        String[] names=map.keySet().toArray(new String[0]);
+        String[] packages=map.values().toArray(new String[0]);
+        boolean[] enabled=new boolean[names.length];
+        for (int i=0;i<names.length;i++) enabled[i]=selected.contains(packages[i]);
+        new AlertDialog.Builder(this).setTitle("Allow gestures in")
+                .setMultiChoiceItems(names,enabled,(d,i,b) -> enabled[i]=b)
+                .setNegativeButton("Cancel",null).setPositiveButton("Save",(d,k) -> {
+                    HashSet<String> apps=new HashSet<>();
+                    for (int i=0;i<enabled.length;i++) if (enabled[i]) apps.add(packages[i]);
+                    prefs.data.edit().putStringSet("apps",apps).apply();
+                    refresh();
+                }).show();
+    }
 }
