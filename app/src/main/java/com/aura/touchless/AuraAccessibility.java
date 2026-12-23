@@ -17,14 +17,15 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.lang.ref.WeakReference;
 import java.util.Set;
 import java.util.ArrayList;
 import static com.aura.touchless.Ui.*;
 
 /** All entry points, including window events and gesture dispatch, run on the main looper. */
 public final class AuraAccessibility extends AccessibilityService {
-    private static AuraAccessibility current;
-    static AuraAccessibility get() { return current; }
+    private static WeakReference<AuraAccessibility> current=new WeakReference<>(null);
+    static AuraAccessibility get() { return current.get(); }
 
     private TrackingService session;
     private WindowManager windows;
@@ -40,7 +41,7 @@ public final class AuraAccessibility extends AccessibilityService {
 
     @Override protected void onServiceConnected() {
         super.onServiceConnected();
-        current=this;
+        current=new WeakReference<>(this);
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
@@ -68,7 +69,7 @@ public final class AuraAccessibility extends AccessibilityService {
         if (!touchable) flags|=WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         var p=new WindowManager.LayoutParams(width,height,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,flags,PixelFormat.TRANSLUCENT);
-        p.gravity=Gravity.TOP|Gravity.LEFT;
+        p.gravity=Gravity.TOP|Gravity.START;
         return p;
     }
 
@@ -79,7 +80,6 @@ public final class AuraAccessibility extends AccessibilityService {
         allowed=apps;
         windows=getSystemService(WindowManager.class);
         pointer=new Pointer(this);
-        windows.addView(pointer,params(-1,-1,false));
         control=stack(this,4);
         control.setBackground(box(this,0xf50f1b2a,EDGE,16));
         status=text(this,"AURA  •  Starting",12,MINT,true);
@@ -116,6 +116,8 @@ public final class AuraAccessibility extends AccessibilityService {
         p.gravity=Gravity.TOP|Gravity.CENTER_HORIZONTAL;
         p.y=dp(this,8);
         windows.addView(control,p);
+        // Draw the cursor on top of shortcuts while letting real touches pass through.
+        windows.addView(pointer,params(-1,-1,false));
     }
 
     private void navKey(LinearLayout row, String label, Motion.Action action) {
@@ -162,7 +164,7 @@ public final class AuraAccessibility extends AccessibilityService {
             case HOME: return performGlobalAction(GLOBAL_ACTION_HOME);
             case BACK: return performGlobalAction(GLOBAL_ACTION_BACK);
             case RECENTS: return performGlobalAction(GLOBAL_ACTION_RECENTS);
-            case TAP: case UP: case DOWN: break;
+            case TAP: case UP: case DOWN: case ZOOM_IN: case ZOOM_OUT: break;
             default: return false;
         }
         int[] at=new int[2];
@@ -190,6 +192,19 @@ public final class AuraAccessibility extends AccessibilityService {
             float bottom=Math.min(at[1]+pointer.getHeight()*.75f,
                     atTop ? Float.MAX_VALUE : bar.top-1);
             if (bottom-top < dp(this,40)) return false;
+            if (action==Motion.Action.ZOOM_IN || action==Motion.Action.ZOOM_OUT) {
+                boolean spread=action==Motion.Action.ZOOM_IN;
+                float y=(top+bottom)/2;
+                float near=.055f*pointer.getWidth(), far=.27f*pointer.getWidth();
+                GestureDescription.Builder zoom=new GestureDescription.Builder();
+                for (int side=-1;side<=1;side+=2) {
+                    Path finger=new Path();
+                    finger.moveTo(x+side*(spread ? near : far),y);
+                    finger.lineTo(x+side*(spread ? far : near),y);
+                    zoom.addStroke(new GestureDescription.StrokeDescription(finger,0,350));
+                }
+                return dispatchGesture(zoom.build(),null,null);
+            }
             boolean down=action==Motion.Action.DOWN;
             path.moveTo(x,down ? bottom : top);
             path.lineTo(x,down ? top : bottom);
@@ -219,7 +234,7 @@ public final class AuraAccessibility extends AccessibilityService {
         if (session!=null) session.end("Accessibility interrupted");
     }
     private void disconnect() {
-        if (current==this) current=null;
+        if (get()==this) current.clear();
         if (session!=null) session.end("Accessibility disconnected");
     }
     @Override public boolean onUnbind(Intent i) {

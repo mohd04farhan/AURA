@@ -7,6 +7,10 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.os.SystemClock;
+import android.os.ResultReceiver;
+import android.os.Bundle;
+import java.util.Collections;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -78,8 +82,14 @@ public class DeviceTest {
 
     @Test public void emulatorSessionStartsPausesAndStops() {
         org.junit.Assume.assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("ciSession")));
-        InstrumentationRegistry.getInstrumentation().getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES);
+        var instrumentation=InstrumentationRegistry.getInstrumentation();
+        String target=instrumentation.getContext().getPackageName();
+        assertEquals("dev.aura.controltest",target);
+        Prefs prefs=new Prefs(app);
+        prefs.data.edit().putStringSet("apps",Collections.singleton(target)).apply();
         try (var activity=ActivityScenario.launch(MainActivity.class)) {
+            instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES);
+            android.util.Log.i("AuraDeviceTest","FixtureReady");
             awaitUi(() -> AuraAccessibility.get()!=null);
             activity.onActivity(a -> {
                 assertNotNull(AuraAccessibility.get());
@@ -95,8 +105,45 @@ public class DeviceTest {
                 assertTrue(TrackingService.live.active());
             });
             awaitUi(() -> TrackingService.live!=null && TrackingService.live.summary().contains("fps"));
-            activity.onActivity(a -> TrackingService.live.end("Stopped in emulator"));
+            // This test runs only on the disposable CI emulator. The second APK's
+            // window must acknowledge the gestures at the expected coordinates.
+            AtomicInteger taps=new AtomicInteger(), scrolls=new AtomicInteger(), spreads=new AtomicInteger();
+            ResultReceiver receiver=new ResultReceiver(null) {
+                @Override protected void onReceiveResult(int code,Bundle data) {
+                    if (code==1) taps.incrementAndGet();
+                    if (code==2) scrolls.incrementAndGet();
+                    if (code==3) spreads.incrementAndGet();
+                }
+            };
+            Intent probe=new Intent().setClassName(target,TestSurface.class.getName())
+                    .putExtra("report",receiver).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            activity.onActivity(a -> a.startActivity(probe));
+            awaitUi(() -> AuraAccessibility.get().canAct());
+            instrumentation.runOnMainSync(() -> {
+                AuraAccessibility service=AuraAccessibility.get();
+                service.render(new Motion.Output(.5f,.5f,0,true,true,"Pinch",Motion.Action.TAP),
+                        "Test target",false);
+                assertTrue(service.perform(Motion.Action.TAP));
+            });
+            awaitUi(() -> taps.get()==1);
+            SystemClock.sleep(650);
+            instrumentation.runOnMainSync(() -> assertTrue(AuraAccessibility.get().perform(Motion.Action.ZOOM_IN)));
+            awaitUi(() -> spreads.get()==1);
+            SystemClock.sleep(650);
+            instrumentation.runOnMainSync(() -> assertTrue(AuraAccessibility.get().perform(Motion.Action.DOWN)));
+            awaitUi(() -> scrolls.get()==1);
+            awaitUi(() -> !AuraAccessibility.get().canAct());
+            instrumentation.runOnMainSync(() -> {
+                assertFalse(AuraAccessibility.get().perform(Motion.Action.TAP));
+                TrackingService.live.end("Stopped in emulator");
+            });
+            assertEquals(1,taps.get());
             awaitUi(() -> TrackingService.live==null);
+        } finally {
+            instrumentation.runOnMainSync(() -> {
+                if (TrackingService.live!=null) TrackingService.live.end("Test cleanup");
+            });
+            prefs.data.edit().remove("apps").apply();
         }
     }
 }

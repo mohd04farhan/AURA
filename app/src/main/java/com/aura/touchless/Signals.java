@@ -5,9 +5,13 @@ final class Signals {
     enum Pose { POINT, TWO, PALM, FIST, OTHER }
 
     static final class Hand {
-        final float x, y, gap;
+        final float x, y, gap, span;
         final Pose pose;
         Hand(float x, float y, float gap, Pose pose) {
+            this(x,y,gap,pose,0);
+        }
+        Hand(float x,float y,float gap,Pose pose,float span) {
+            this.span=span;
             this.x = x;
             this.y = y;
             this.gap = gap;
@@ -54,6 +58,12 @@ final class Signals {
                 && length(p, 8, 0) < 1.08f*palm && length(p, 12, 0) < 1.08f*palm
                 && length(p, 16, 0) < 1.08f*palm && length(p, 20, 0) < 1.08f*palm) {
             pose = Pose.FIST;
+        }
+        if (pose==Pose.TWO) {
+            // Use the midpoint so a symmetric spread is distinct from a swipe.
+            x=1f-(p[16]+p[24])*.5f;
+            y=(p[17]+p[25])*.5f/aspect;
+            return new Hand(x,y,gap,pose,length(p,8,12)/palm);
         }
         return new Hand(x, y, gap, pose);
     }

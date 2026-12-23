@@ -1,0 +1,50 @@
+package com.aura.touchless;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.os.ResultReceiver;
+import android.view.MotionEvent;
+import android.view.View;
+
+/** Independent test APK window. Reports only a central tap, spread or upward swipe on itself. */
+public final class TestSurface extends Activity {
+    private float downY, initialDistance;
+    private boolean multi;
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        ResultReceiver report=getIntent().getParcelableExtra("report");
+        if (report==null) { finish(); return; }
+        View surface=new View(this) {
+            @Override public boolean onTouchEvent(MotionEvent event) {
+                int action=event.getActionMasked();
+                if (action==MotionEvent.ACTION_DOWN) {
+                    downY=event.getY();
+                    multi=false;
+                }
+                if (action==MotionEvent.ACTION_POINTER_DOWN && event.getPointerCount()==2) {
+                    multi=true;
+                    initialDistance=Math.abs(event.getX(0)-event.getX(1));
+                }
+                if (action==MotionEvent.ACTION_POINTER_UP && event.getPointerCount()==2 && multi) {
+                    float finalDistance=Math.abs(event.getX(0)-event.getX(1));
+                    if (finalDistance-initialDistance>getWidth()*.25f) report.send(3,null);
+                }
+                if (action==MotionEvent.ACTION_UP && !multi) {
+                    if (Math.abs(event.getX()/getWidth()-.5f)>.12f) return true;
+                    if (Math.abs(event.getY()/getHeight()-.5f)<.14f && Math.abs(downY-event.getY())<10) {
+                        performClick();
+                        report.send(1,null);
+                    } else if (downY-event.getY()>.20f*getHeight()) {
+                        report.send(2,null);
+                        finish();
+                    }
+                }
+                return true;
+            }
+            @Override public boolean performClick() { super.performClick(); return true; }
+        };
+        surface.setBackgroundColor(0xff152433);
+        setContentView(surface);
+    }
+}

@@ -1,6 +1,6 @@
 # AURA V2 · Android beta
 
-Control your phone with a front camera, deliberate gestures and optional offline speech. This native Java app runs on Android 8 or later. V2 has its own package, `com.aura.touchless.v2`, so the V1 prototype can stay installed.
+Control your phone with a front camera, deliberate gestures and optional offline speech. This native Java app runs on ARM Android phones running Android 8 or later. V2 has its own package, `com.aura.touchless.v2`, so the V1 prototype can stay installed.
 
 ### Phone se start karo
 
@@ -17,6 +17,7 @@ Control your phone with a front camera, deliberate gestures and optional offline
 | Hand | Extend one index finger. Close thumb and index briefly, then release. | Move the pointer and tap once. |
 | Hand or Hybrid | Move two raised fingers vertically. Lower them before the next move. | Swipe in the movement direction. Moving up reveals content below. |
 | Hand or Hybrid | Slide two fingers left or right. | Back or Recents. |
+| Hand or Hybrid | Keep two raised fingers centered and spread or close them. | Zoom in or out near screen center where the app supports it. |
 | Hand or Hybrid | Hold a fist for 1.3 seconds. | Home. |
 | Hand or Hybrid | Hold an open palm for 1.1 seconds. | Pause and release the camera. |
 | Eyes | Look at a target. Wink for about 0.5–1 second and reopen. | Tap where you were aiming before the wink. |
@@ -27,7 +28,7 @@ Control your phone with a front camera, deliberate gestures and optional offline
 
 **Calibration** — Select Eyes or Hybrid and choose Calibrate eyes. Put the phone at a fixed angle, use even light, keep your head still and look at each of the five dots until it moves. AURA collects 14 usable samples per dot after a settling period. Weak separation triggers a retry. Try large targets in Practice. Recalibrate if you move the phone. You can clear calibration in Session settings.
 
-**Voice** — On Android 12+ devices that offer on-device speech recognition, enable One-command mic before starting. Press Mic with a finger or select it with a gesture while in an allowed app. Supported commands in English (India) include Home, Back, Recent apps, Scroll up, Scroll down, Pause and Stop. An offline English language pack may be required. No wake word or continuous recording.
+**Voice** — On Android 12+ devices that offer on-device speech recognition, enable One-command mic before starting. Press Mic with a finger or select it with a gesture while in an allowed app. Supported commands in English (India) include Home, Back, Recent apps, Scroll up, Scroll down, Zoom in, Zoom out, Pause and Stop. An offline English language pack may be required. No wake word or continuous recording.
 
 ### Limits and safety
 

@@ -117,7 +117,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
                 }
                 return;
             }
-            status.setText("Calibration   "+(fit.step+1)+" / 5");
+            status.setText(getString(R.string.calibration_step,fit.step+1));
             detail.setText(eyes==null || !eyes.usable() ? "Face the camera with both eyes open." :
                     "Keep your head still. Follow the mint dot.");
             // Keep instruction text away from the upper target.
@@ -144,7 +144,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
                 feedback=hit ? "Target hit" : "Tap registered";
             }
         }
-        status.setText("Practice   /   "+hits+" hits   •   "+taps+" taps");
+        status.setText(getString(R.string.score,hits,taps));
         detail.setText(time-feedbackAt<950 && feedback!=null ? feedback :
                 out.label+"  ·  Aim for the mint circle");
     }
@@ -152,7 +152,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
     @Override public void failed(String s) {
         release();
         board.setCursor(null);
-        status.setText("Try again");
+        status.setText(R.string.try_again);
         detail.setText(s);
     }
 

@@ -139,9 +139,10 @@ public final class MainActivity extends ComponentActivity {
         LinearLayout guide=card();
         guide(guide,"Point & pinch","Aim with one index finger. Touch thumb to index briefly, then separate to rearm.");
         guide(guide,"Scroll & navigate","Slide two fingers up or down. Slide left for Back or right for Recents. Lower them between moves.");
+        guide(guide,"Zoom","Hold two fingers upright and spread them apart or bring them together. Keep their midpoint steady. Zoom works in supported apps.");
         guide(guide,"Home & pause","Hold a fist for 1.3 seconds for Home. Hold an open palm for 1.1 seconds to pause.");
-        guide(guide,"Eyes & hybrid","Keep the phone still. In Eyes mode, close one eye for 0.5–1 second and reopen to tap. In Hybrid, look and pinch. Close both eyes for 2 seconds to pause.");
-        guide(guide,"Voice","Press Mic and say Home, Back, Recent apps, Scroll up, Scroll down, Pause or Stop.");
+        guide(guide,"Eyes & hybrid","Keep the phone still. In Eyes mode, close one eye for 0.5–1 second and reopen to tap. Wink on the extra keys for navigation. In Hybrid, look and pinch. Close both eyes for 2 seconds to pause.");
+        guide(guide,"Voice","Press Mic and say Home, Back, Recent apps, Scroll up, Scroll down, Zoom in, Zoom out, Pause or Stop.");
         guide(guide,"End a session","Use Stop in the floating bar or notification. Tap ↕ to move the bar. Screen lock and rotation end tracking.");
         add(body,guide,10);
         add(body,text(this,"Front camera processing stays on this phone. Only preferences, selected apps and calibration numbers are saved.",13,MUTED,false),18);
@@ -206,7 +207,7 @@ public final class MainActivity extends ComponentActivity {
         practice.setEnabled(!pending);
         boolean enabled=AuraAccessibility.get()!=null;
         int count=prefs.selected().size();
-        scope.setText("Home + "+count+(count==1 ? " chosen app" : " chosen apps"));
+        scope.setText(count==1 ? getString(R.string.allowed_one) : getString(R.string.allowed_apps,count));
         permissions.setText(enabled ? "Accessibility connected" : "Accessibility off  •  Practice still works");
         permissions.setTextColor(enabled ? MINT : AMBER);
         for (View v:new View[]{accessibility,choose,saver,clear}) v.setEnabled(idle);

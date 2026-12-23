@@ -80,6 +80,18 @@ public final class ControlTest {
             for (int t=900;t<1900;t+=100) eq(m.update(t,moved,null).action,NONE);
         }
     }
+    @Test public void spreadZoomDistinguishesSwipe() {
+        for (boolean outward:new boolean[]{true,false}) {
+            Motion m=warm(HAND);
+            m.update(600,new Signals.Hand(.5f,.5f,.7f,TWO,outward ? .19f : .79f),null);
+            var end=new Signals.Hand(.5f,.5f,.7f,TWO,outward ? .79f : .19f);
+            eq(m.update(800,end,null).action,outward ? ZOOM_IN : ZOOM_OUT);
+            eq(m.update(900,end,null).action,NONE);
+        }
+        Motion m=warm(HAND);
+        m.update(600,new Signals.Hand(.5f,.5f,.7f,TWO,.1f),null);
+        eq(m.update(800,new Signals.Hand(.5f,.3f,.7f,TWO,.7f),null).action,DOWN);
+    }
     @Test public void intentionalHoldOnly() {
         for (var pose:new Signals.Pose[]{FIST,PALM}) {
             Motion m=warm(HAND);
@@ -156,6 +168,8 @@ public final class ControlTest {
         eq(Motion.spoken("scroll down"),DOWN);
         eq(Motion.spoken("scroll up"),UP);
         eq(Motion.spoken("stop"),STOP);
+        eq(Motion.spoken("zoom in"),ZOOM_IN);
+        eq(Motion.spoken("zoom out"),ZOOM_OUT);
         eq(Motion.spoken("pause tracking"),PAUSE);
         eq(Motion.spoken("tap"),NONE);
         eq(Motion.spoken("don't go home"),NONE);

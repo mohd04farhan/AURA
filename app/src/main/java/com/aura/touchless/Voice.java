@@ -21,7 +21,7 @@ final class Voice implements RecognitionListener {
 
     void start(Context ctx, Consumer<Motion.Action> done) {
         callback=done;
-        if (!available(ctx) || Build.VERSION.SDK_INT<31) {
+        if (!available(ctx)) {
             finish(Motion.Action.NONE);
             return;
         }

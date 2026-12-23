@@ -6,7 +6,7 @@ import static com.aura.touchless.Signals.Pose.*;
 /** One state machine per session. No timers can inject an action between frames. */
 final class Motion {
     enum Mode { HAND, EYES, HYBRID }
-    enum Action { NONE, TAP, UP, DOWN, BACK, HOME, RECENTS, PAUSE, STOP }
+    enum Action { NONE, TAP, UP, DOWN, ZOOM_IN, ZOOM_OUT, BACK, HOME, RECENTS, PAUSE, STOP }
 
     static final class Output {
         final float x, y, progress;
@@ -25,7 +25,7 @@ final class Motion {
     private long last=-1, ready, allowed, poseAt, pinchAt=-1, blinkAt=-1, shutAt=-1;
     private boolean tracked, armed, held, acted, eyesOpen;
     private int winkSide;
-    private float x=.5f, y=.5f, anchorX, anchorY;
+    private float x=.5f, y=.5f, anchorX, anchorY, anchorSpan;
     private Signals.Pose lastPose;
     private Action action;
     private String label;
@@ -127,7 +127,7 @@ final class Motion {
             lastPose=pose;
             poseAt=now;
             acted=false;
-            anchorX=hand.x; anchorY=hand.y;
+            anchorX=hand.x; anchorY=hand.y; anchorSpan=hand.span;
         }
         long elapsed=now-poseAt;
         if (pose==FIST || pose==TWO || (pose==PALM && hand.gap>.46f)) {
@@ -136,7 +136,10 @@ final class Motion {
                 label="Slide to scroll or go back";
                 float dx=hand.x-anchorX, dy=hand.y-anchorY;
                 if (elapsed>=110 && !acted) {
-                    if (Math.abs(dx)>.19f && Math.abs(dx)>1.45f*Math.abs(dy)) {
+                    if (Math.abs(hand.span-anchorSpan)>.34f && Math.hypot(dx,dy)<.08f) {
+                        emit(hand.span>anchorSpan ? Action.ZOOM_IN : Action.ZOOM_OUT,now);
+                        acted=true;
+                    } else if (Math.abs(dx)>.19f && Math.abs(dx)>1.45f*Math.abs(dy)) {
                         emit(dx<0 ? Action.BACK : Action.RECENTS,now);
                         acted=true;
                     } else if (Math.abs(dy)>.105f && Math.abs(dy)>1.35f*Math.abs(dx)) {
@@ -205,6 +208,8 @@ final class Motion {
             case "back": case "go back": return Action.BACK;
             case "scroll up": return Action.UP;
             case "scroll down": return Action.DOWN;
+            case "zoom in": return Action.ZOOM_IN;
+            case "zoom out": return Action.ZOOM_OUT;
             case "recents": case "recent apps": return Action.RECENTS;
             case "pause": case "pause tracking": return Action.PAUSE;
             case "stop": case "stop tracking": return Action.STOP;
