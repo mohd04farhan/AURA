@@ -149,6 +149,13 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
                 out.label+"  ·  Aim for the mint circle");
     }
 
+    @Override public void delayed() {
+        board.setCursor(null);
+        if (motion!=null) motion.reset();
+        if (fit!=null) fit.add(null,SystemClock.elapsedRealtime());
+        detail.setText(R.string.delayed);
+    }
+
     @Override public void failed(String s) {
         release();
         board.setCursor(null);

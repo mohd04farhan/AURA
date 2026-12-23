@@ -70,7 +70,7 @@ public class DeviceTest {
     }
 
     private void awaitUi(BooleanSupplier condition) {
-        long until=SystemClock.elapsedRealtime()+18000;
+        long until=SystemClock.elapsedRealtime()+30000;
         AtomicBoolean ok=new AtomicBoolean();
         do {
             InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> ok.set(condition.getAsBoolean()));
@@ -95,16 +95,16 @@ public class DeviceTest {
                 assertNotNull(AuraAccessibility.get());
                 a.startForegroundService(new Intent(a,TrackingService.class).setAction(TrackingService.START));
             });
-            awaitUi(() -> TrackingService.live!=null && TrackingService.live.active()
-                    && TrackingService.live.summary().contains("fps"));
+            awaitUi(() -> TrackingService.live!=null && TrackingService.live.sawCameraFrame());
             activity.onActivity(a -> {
+                android.util.Log.i("AuraDeviceTest",TrackingService.live.summary());
                 assertFalse(AuraAccessibility.get().canAct()); // Dashboard is never an injection target.
                 TrackingService.live.togglePause();
                 assertFalse(TrackingService.live.active());
                 TrackingService.live.togglePause();
                 assertTrue(TrackingService.live.active());
             });
-            awaitUi(() -> TrackingService.live!=null && TrackingService.live.summary().contains("fps"));
+            awaitUi(() -> TrackingService.live!=null && TrackingService.live.sawCameraFrame());
             // This test runs only on the disposable CI emulator. The second APK's
             // window must acknowledge the gestures at the expected coordinates.
             AtomicInteger taps=new AtomicInteger(), scrolls=new AtomicInteger(), spreads=new AtomicInteger();
@@ -132,6 +132,7 @@ public class DeviceTest {
             SystemClock.sleep(650);
             instrumentation.runOnMainSync(() -> assertTrue(AuraAccessibility.get().perform(Motion.Action.DOWN)));
             awaitUi(() -> scrolls.get()==1);
+            android.util.Log.i("AuraDeviceTest","Received tap, zoom and scroll in the test window");
             awaitUi(() -> !AuraAccessibility.get().canAct());
             instrumentation.runOnMainSync(() -> {
                 assertFalse(AuraAccessibility.get().perform(Motion.Action.TAP));

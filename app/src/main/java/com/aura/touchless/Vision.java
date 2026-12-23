@@ -33,6 +33,7 @@ final class Vision implements AutoCloseable {
     interface Listener {
         void sample(long time, Signals.Hand hand, Signals.Eyes eyes);
         void failed(String message);
+        void delayed();
     }
 
     // Serialize native model teardown and creation across practice and live sessions.
@@ -140,7 +141,11 @@ final class Vision implements AutoCloseable {
                 Signals.Eyes e=faces==null || faces.isEmpty() ? null :
                         Signals.eyes(coords(faces.get(0),aspect));
                 ui.post(() -> {
-                    if (!closed && SystemClock.elapsedRealtime()-time<425) listener.sample(time,h,e);
+                    if (closed) return;
+                    // Slow inference is distinct from a dead camera. Discard stale
+                    // gestures and clear intent even if new frames still arrive.
+                    if (SystemClock.elapsedRealtime()-time>=425) listener.delayed();
+                    else listener.sample(time,h,e);
                 });
             } finally {
                 image.close();

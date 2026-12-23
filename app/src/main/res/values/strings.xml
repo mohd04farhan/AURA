@@ -5,6 +5,7 @@
     <string name="calibration_step">Calibration   %1$d / 5</string>
     <string name="score">Practice   /   %1$d hits   •   %2$d taps</string>
     <string name="try_again">Try again</string>
+    <string name="delayed">Frame too slow. Input suspended.</string>
     <style name="AuraTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">#080E19</item>
         <item name="android:colorAccent">#64F2CD</item>

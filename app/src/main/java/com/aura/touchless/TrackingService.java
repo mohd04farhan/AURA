@@ -42,10 +42,13 @@ public final class TrackingService extends LifecycleService implements Vision.Li
     private int rotation;
     private String hint;
     private float fps;
+    private boolean delayed;
 
     private long now() { return SystemClock.elapsedRealtime(); }
     boolean active() { return live==this && !paused && !ending; }
+    boolean sawCameraFrame() { return active() && lastFrame!=0; }
     String summary() {
+        if (active() && delayed) return "Slow inference • input suspended";
         return paused ? "Paused  •  camera off" :
                 motion.mode+"  •  "+(lastFrame==0 ? "Starting camera" : Math.round(fps)+" fps");
     }
@@ -106,7 +109,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
 
     private void startCamera() {
         motion.reset();
-        lastFrame=0; fps=0; began=lastSeen=switched=now();
+        delayed=false; lastFrame=0; fps=0; began=lastSeen=switched=now();
         vision=new Vision(this,motion.mode,prefs.saver(),this);
         vision.start(this,null,rotation);
         access.render(null,"AURA  •  Starting",false);
@@ -168,10 +171,19 @@ public final class TrackingService extends LifecycleService implements Vision.Li
         hint=s; hintUntil=now()+1200;
     }
 
+    @Override public void delayed() {
+        if (!active()) return;
+        motion.reset();
+        delayed=true;
+        lastFrame=now();
+        access.render(null,"Slow frame  •  Input off",false);
+    }
+
     @Override public void sample(long time, Signals.Hand hand, Signals.Eyes eyes) {
         if (!active() || time<switched) return;
         if (!access.unlocked()) { end("Phone locked"); return; }
         if (Prefs.rotation(this)!=rotation) { end("Screen rotated. Restart in the new orientation."); return; }
+        delayed=false;
         if (lastFrame!=0 && time>lastFrame) {
             float instant=1000f/(time-lastFrame);
             fps=fps==0 ? instant : .85f*fps+.15f*instant;
@@ -221,7 +233,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
                 if (t-pauseAt>120000) { end("Paused session ended"); return; }
             } else {
                 if (voice!=null && t-voiceAt>8500) { cancelVoice(); hint("Voice timed out"); motion.reset(); }
-                if ((lastFrame==0 && t-began>15000) || (lastFrame!=0 && t-lastFrame>6000)) {
+                if ((lastFrame==0 && t-began>25000) || (lastFrame!=0 && t-lastFrame>6000)) {
                     end("Lost front camera. Close other camera apps and retry.");
                     return;
                 }

@@ -10,6 +10,7 @@ adb -e install -r "$apk"
 adb -e install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb -e shell pm grant "$pkg" android.permission.CAMERA
 adb -e shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS
+adb -e shell dumpsys media.camera | grep -E "Number of camera devices|Camera ID|Facing:" | head -15 || true
 adb -e logcat -c
 trap 'adb -e shell settings delete secure enabled_accessibility_services' EXIT
 # Instrumentation restarts the target process. Configure the test service only
@@ -26,8 +27,9 @@ for i in {1..90}; do
     sleep 1
 done
 wait "$runner"
+adb -e logcat -d -s AuraDeviceTest:I
 if ! grep -Fq 'OK (4 tests)' device-results.txt; then
     adb -e shell dumpsys accessibility | grep -Ei 'aura|enabledservices|boundservices' | tail -20 || true
-    adb -e logcat -d -s AuraDeviceTest AndroidRuntime AccessibilityManagerService CameraX | tail -60
+    adb -e logcat -d | grep -Ei "CameraX|camera2cameraimpl|androidruntime|CameraDevice-|CameraService|camera capture|denied|MediaPipe|permission|camera unavailable|CameraValidator|CameraAccessException" | tail -65 || true
     exit 1
 fi
