@@ -1,10 +1,12 @@
-# AURA 3 design
+# AURA 4 design
 
 ## Camera and session
 
 Only the visible dashboard requests permissions and starts the private, non-sticky camera foreground service. Microphone access is opt-in and limited to single on-device commands. Stop remains available in the tracking notification and the expanded control island. Pause closes the camera. A paused session ends after two minutes. Lock, loss of accessibility, removal from Recents and explicit Stop end tracking. No restart on boot. A missing hand resets gesture intent immediately and leaves a passive amber ring in a permitted foreground app.
 
 CameraX supplies a latest-frame stream. The normal path requests native rotation and RGBA conversion, with no second app-side bitmap rotation. The Hand mode target is 480 by 360. Face modes request 640 by 480. Device resolution negotiation and display orientation determine the actual size. Minimum analysis intervals are 16 ms in Performance, 29 ms in Balanced and 82 ms in Battery saver. After two seconds of detection loss, Balanced and Battery saver back off to 100 and 170 ms respectively. Device frame delivery and processing costs also limit throughput. A single worker serializes MediaPipe initialization, inference and teardown. Every frame closes in a finally block. Only measurements cross to the UI thread.
+
+The UI drops superseded inferences and results produced for an earlier orientation. On supported phones, the thermal signal is sampled every five seconds. Moderate, severe and critical thermal states raise the analysis interval floor to 48, 100 and 200 ms. After a working stream stops delivering frames for 3.4 seconds, recovery uses bounded retries with eight-second startup deadlines. A new user session gets a longer initial warmup.
 
 Changing rotation updates CameraX in place and clears pending actions. Eye input waits for an orientation-specific calibration. A gap over 650 ms clears pending input. StreamWatch allows a startup grace period and retries an interrupted stream up to three times with backoff, falling back to CameraX's default output format. A generation counter rejects callbacks from replaced bindings. After six seconds of stable frames the retry budget resets. Slow frames at or above 425 ms are ignored for input. Stop and Pause cancel retries.
 
@@ -23,6 +25,14 @@ A small reversal near the cursor reduces the smoothing coefficient for that fram
 Continuous scroll requires a fresh two-finger measurement every time. The first repeat waits 950 ms. Further repeats wait at least 700 ms. A horizontal remap cannot start repetition. Gesture mappings are restricted to navigation, zoom, scrolling or Off.
 
 Drag stores two points in the current window and uses one 560 ms stroke. No synthetic touch is held between the two selections. Tracking loss cancels selection and suppresses a possible orphan drop. Stop, rotation and window changes also clear the points. Typing uses local button hit testing in PracticeActivity. Copy is an explicit clipboard write. The pad has no text injection path into another app.
+
+### V4 controls
+
+Head mode projects the nose tip against the normalized outer-eye axis. The calibration fit learns the screen axes from six instructed head poses. This estimates direction from 2D face geometry. It can drift if the phone or head position changes. Air mouse integrates bounded fingertip deltas, with a clutch during non-pointing poses.
+
+The local pinch trainer estimates two trimmed class means from labeled, normalized thumb distances. It rejects ambiguous or unstable sets and stores two bounded decision thresholds. This adapts the click gesture only. The underlying landmark models remain unchanged.
+
+Dwell and reading both start off and require a fresh movement after startup, loss or a long gap. Only one tap fires per stable aim. Smart scroll repeats while a live aim remains in its edge band. Profile overrides are read only for selected foreground packages and can change navigation, scroll or zoom mappings. Media commands use the current Android media key handler. The assistant does not query other apps for media or screen content.
 
 ## Cross-app boundary
 

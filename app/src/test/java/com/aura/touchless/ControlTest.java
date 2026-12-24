@@ -633,4 +633,15 @@ public final class ControlTest {
         eq(w.check(13900),StreamWatch.Decision.RETRY);
         w.frame(14100); eq(w.check(14200),StreamWatch.Decision.OK);
     }
+
+    @Test public void slowInferenceDoesNotRestartACameraStillSendingFrames() {
+        var watch=new StreamWatch();
+        watch.begin(0); watch.frame(300);
+        eq(watch.check(4000,330),StreamWatch.Decision.CLEAR);
+        check(!watch.reconnecting());
+        watch.frame(4200);
+        eq(watch.check(4250),StreamWatch.Decision.OK);
+        eq(watch.check(14200,4400),StreamWatch.Decision.CLEAR);
+        check(watch.reconnecting());
+    }
 }

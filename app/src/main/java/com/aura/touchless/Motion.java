@@ -134,9 +134,10 @@ final class Motion {
         boolean reversing=tracked && (targetX-x)*vx+(targetY-y)*vy<0;
         targetX=tx; targetY=ty;
         float fast=clamp(distance/(gaze ? .17f : .08f));
-        float tau=gaze ? 132-96*fast : 55-39*fast;
+        // Large moves settle quickly. Near target, repeated reversals are likely shake.
+        float tau=gaze ? 138-105*fast : 56-43*fast;
         float alpha=tracked ? (float)(1-Math.exp(-Math.min(dt,95)/tau)) : 1f;
-        if (reversing && distance<(gaze ? .044f : .023f)) alpha*=.38f;
+        if (reversing && distance<(gaze ? .044f : .023f)) alpha*=gaze ? .27f : .24f;
         if (tracked && distance<(gaze ? .010f : .0035f)) alpha=0;
         x+=alpha*(tx-x); y+=alpha*(ty-y);
         tracked=true;
@@ -309,7 +310,7 @@ final class Motion {
 
     private boolean blinking(Signals.Eyes eyes, long now) {
         float r=eyes.right/cal.right, l=eyes.left/cal.left;
-        if (dt>250) { blinkAt=-1; winkSide=0; }
+        if (dt>250) { blinkAt=-1; winkSide=0; eyesOpen=false; }
         if (r>.60f && l>.60f) {
             long duration=now-blinkAt;
             if (mode.wink() && tracked && blinkAt>=0 && winkSide>0

@@ -1,29 +1,44 @@
-# AURA 3 · Android beta
+# AURA 4 · Android beta
 
-Control Home and selected apps with the front camera. Use Hand for finger control, Eyes for gaze and winks, or Hybrid for gaze and a confirming pinch. The beta targets ARM Android phones running Android 8 or later.
+Control Home and selected apps with the front camera. Choose Hand, Air mouse, Eyes, Head or Hybrid. Use Control for everyday actions, Tune for settings and Guide for the gesture reference. The beta targets ARM Android phones running Android 8 or later.
 
 ## Phone se setup
 
-1. Purani AURA mein **Stop** dabao aur uski Accessibility service off karo. AURA 3 alag install hoti hai. Purana app uninstall karne ki zaroorat nahi hai.
-2. GitHub mein sign in karke [latest successful main build](https://github.com/mohd04farhan/AURA/actions/workflows/android.yml?query=branch%3Amain) se **AURA-3.0-beta.apk** download karo. Source check karke install karo.
-3. **AURA 3 → Hand → Practice inside AURA** kholo. Camera allow karo. Phone stable rakho. Index finger se aim karo, thumb aur index milao, phir alag karo. Practice mein gestures sirf AURA ke andar simulate hote hain.
+1. Purani AURA mein **Stop** dabao aur uski Accessibility service off karo. AURA 4 alag install hoti hai. Purana app uninstall karne ki zaroorat nahi hai.
+2. GitHub mein sign in karke [latest successful main build](https://github.com/mohd04farhan/AURA/actions/workflows/android.yml?query=branch%3Amain) se **AURA-4.0-beta.apk** download karo. Source check karke install karo.
+3. **AURA 4 → Hand → Practice inside AURA** kholo. Camera allow karo. Phone stable rakho. Index finger se aim karo, thumb aur index milao, phir alag karo. Practice mein gestures sirf AURA ke andar simulate hote hain.
 4. **Choose apps** mein ek reader select karo. **Select all apps** se list mein dikh rahe sab apps select hote hain. Private apps untick karke **Save** dabao. **Clear all** list reset karta hai. **Cancel** purani selection rakhta hai. Home alag se included hai. Naye apps khud select nahi hote.
-5. Cross-app control chahiye toh **Accessibility settings → AURA 3** enable karo. Agar Android permission block kare toh Practice use karo.
+5. Cross-app control chahiye toh **Accessibility settings → AURA 4** enable karo. Agar Android permission block kare toh Practice use karo.
 6. Upar ki black **AURA Ready** pill tap karo. **Start phone control** dabao, permissions check karo, phir **Open Home screen** se chosen app kholo. Dashboard aur unselected apps par cursor off rahega.
 7. Session ke dauran pill tap karke **Pause**, **Resume**, **Stop**, navigation aur performance readings dekho. Pill phir tap karne se collapse hogi. **↕** se top aur bottom switch karo. Notification mein bhi Stop available hai.
 
-## V3 controls
+## V4 quick guide
+
+| Feature | How to use it |
+| --- | --- |
+| Air mouse | Point and move your finger relative to the current cursor. Open your palm to move your hand back without moving the cursor. Pinch to tap. Keep Pause gestures off while learning. |
+| Head | Keep the phone steady. Choose Head and Calibrate head. Gently turn or nod toward each of six dots. Wink for 0.5–1 second to tap. Head and eye calibration are saved separately for each orientation. |
+| Dwell click | Enable in Tune. Move a little away from your starting position and hold still for 1.25 seconds. A ring fills before one tap. Move away to rearm. Start in Practice. In Hybrid, lower your hand to use dwell. |
+| Smart scroll | Enable in Tune, or use the island’s Assistant → Reading during a live session. Hold near the upper or lower center for 1.55 seconds. Move to the middle to stop. Reading takes priority over dwell in these zones. |
+| Learn my pinch | Under Tune, point with thumb apart and then pinch. Wait for 20 samples per pose. If rejected, retry with steady lighting. Reset pinch restores the standard distances. |
+| App gesture profiles | Choose apps in Control first. Under Tune, assign two-finger left, right and fist actions for each selected app. Reset all inside one profile restores its defaults. |
+| Air typing | Open Touchless typing pad from Control. Point at each key and pinch, wink or dwell. Reading is disabled in the pad. Copy and paste the draft yourself. |
+| Assistant | Expand the live pill in a selected app. Choose Assistant for previous, play/pause, next, media volume and a session reading toggle. Your current player handles media keys. |
+
+Both automatic actions start off. Use one at a time until you know how it behaves. Never use automatic tapping around payments, passwords or other sensitive actions. If the phone is not tracking reliably, pause or stop from the island or notification.
+
+## Other controls
 
 | Feature | Phone par kaise use karein |
 | --- | --- |
-| Continuous scroll | Session settings mein on karo. Index aur middle finger ka V bana kar upar ya neeche slide karo. Position hold karoge toh scroll repeat hoga. Fingers neeche karo ya original position par laao to stop. |
-| Customize gestures | Left slide, right slide aur fist ko Back, Home, Recents, scroll, zoom ya Off assign karo. Reset all se default mappings wapas aati hain. |
+| Continuous scroll | Tune mein on karo. Index aur middle finger ka V bana kar upar ya neeche slide karo. Position hold karoge toh scroll repeat hoga. Fingers neeche karo ya original position par laao to stop. |
+| Default gestures | Left slide, right slide aur fist ko Back, Home, Recents, scroll, zoom ya Off assign karo. Reset all se default mappings wapas aati hain. |
 | Drag | Selected app mein island kholo aur Drag select karo. Pick par object ko pinch ya wink se select karo. Drop par destination select karo. Har step ke liye 12 seconds hain. Cancel ke liye pill khol do. Ye ek normal drag hai. Long press maangne wale apps mein kaam nahi karega. |
 | Touchless typing pad | AURA dashboard se kholo. Pinch ya wink se keys select karo. Shift, 123, Space, Del aur Copy available hain. Copy se clipboard mein draft jaata hai. Doosri app mein khud paste karo. Draft local hai aur pad close ya rotate hone par clear ho sakta hai. |
-| Auto center on return | Eyes ya Hybrid mein optional hai. Face lagbhag 2 seconds ke liye frame se bahar jaane ke baad wapas aaye toh center dot dekho. Sirf chhoti aur stable corrections current session mein apply hoti hain. |
+| Auto center on return | Eyes, Head ya Hybrid mein optional hai. Face lagbhag 2 seconds ke liye frame se bahar jaane ke baad wapas aaye toh center dot dekho. Sirf chhoti aur stable corrections current session mein apply hoti hain. |
 | Camera performance | Balanced se start karo. Lag ho toh Performance compare karo. Battery saver kam frames process karta hai. Balanced aur Battery saver mein detection na hone par analysis slow hota hai. |
 
-Open the island to see processed frames per second, mean analysis time and the percentage of recent usable frames with the required landmarks. For Hybrid this percentage tracks face presence. A high detection percentage cannot establish accuracy. Compare readings under the same lighting. Battery, heat, lag and eye accuracy still need testing on the actual phone.
+Open the island to see processed frames per second, mean analysis time and the percentage of recent usable frames with the required landmarks. For Hybrid this percentage tracks face presence. A high detection percentage cannot establish accuracy. AURA can reduce analysis frequency under thermal load on supported phones. Compare readings under the same lighting. Battery, heat, lag and eye accuracy still need testing on the actual phone.
 
 ## Cursor and sensitivity
 
@@ -34,7 +49,7 @@ Open the island to see processed frames per second, mean analysis time and the p
 | Broken amber ring and Waiting | AURA lost the hand, eyes or timely frames. The last position stays visible. A parked ring cannot tap. Show your hand or eyes again before trying a new gesture. |
 | Idle or hidden cursor | Check that you are on Home or a selected app and tracking is active. AURA clears the last position on an app change, lock or pause. |
 
-Adjust **Hand sensitivity** or **Eye sensitivity** on the dashboard in 5% steps. Lower values give finer movement around the center. Higher values need less movement. **Reset** returns to 100%. Hand has its own setting. Eyes and Hybrid share a setting. Start eye calibration at 100%. These settings affect the cursor only. They do not change swipe thresholds.
+Adjust **Hand sensitivity** or **Eye sensitivity** on the dashboard in 5% steps. Lower values give finer movement around the center. Higher values need less movement. **Reset** returns to 100%. Hand, Head and Air mouse have independent sensitivity settings. Eyes and Hybrid share a setting. Start eye calibration at 100%. These settings affect the cursor only. They do not change swipe thresholds.
 
 The black pill is AURA’s own Dynamic Island-style control. It sits inside the app while idle. During a live session it uses the existing accessibility overlay. Only the pill takes touches when collapsed. Camera use continues if your hand leaves view. Use Pause or Stop when taking a break.
 
@@ -43,14 +58,14 @@ The black pill is AURA’s own Dynamic Island-style control. It sits inside the 
 | Mode | What to do | Result |
 | --- | --- | --- |
 | Hand | Raise one index finger. Touch it to your thumb briefly, then separate. | Aim, tap once, rearm. |
-| Hand or Hybrid | Raise index and middle fingers in a V. Fold the other two. When the pill says Slide, slide both up or down. Lower them between moves. | Swipe vertically. Moving up reveals content below. |
-| Hand or Hybrid | Slide two raised fingers left or right. | Back or Recents. |
-| Hand or Hybrid | Spread or close two fingers around a steady midpoint. | Zoom where supported. |
-| Hand or Hybrid | Hold a closed fist for 1 to 1.3 seconds. | Home. |
+| Hand, Air or Hybrid | Raise index and middle fingers in a V. Fold the other two. When the pill says Slide, slide both up or down. Lower them between moves. | Swipe vertically. Moving up reveals content below. |
+| Hand, Air or Hybrid | Slide two raised fingers left or right. | Back or Recents. |
+| Hand, Air or Hybrid | Spread or close two fingers around a steady midpoint. | Zoom where supported. |
+| Hand, Air or Hybrid | Hold a closed fist for 1 to 1.3 seconds. | Home. |
 | Eyes | Look at a large target, wink for 0.5–1 second, then reopen. | Tap at the pre-wink aim. |
 | Hybrid | Aim with your eyes and pinch with one hand. | Tap with hand confirmation. |
 | All | Select Back, Home, ↑ or ↓ in the expanded island. Use ↕ to reposition it. | Direct navigation in a chosen app. |
-| Optional | Enable Pause gestures in Session settings. Hold an open palm in Hand or Hybrid, or both eyes closed in Eyes or Hybrid, for 2.2 seconds. | Pause and release the camera. This setting starts off. |
+| Optional | Enable Pause gestures in Session settings. Hold an open palm in Hand, Air or Hybrid, or both eyes closed in Eyes or Hybrid, for 2.2 seconds. | Pause and release the camera. This setting starts off. |
 
 ### Eye calibration
 
@@ -75,7 +90,7 @@ If the phone supports on-device speech recognition, enable One-command mic befor
 ### Limits and privacy
 
 - Use Practice before live control. AURA can tap by mistake or open an app from Home. A package allowlist cannot recognize every sensitive page. Stop before passwords, payments and private messages. System prompts, multi-window, magnification and custom launchers can affect input.
-- Accessibility checks foreground package and window IDs. It requests no view hierarchy, screen text or screenshots. AURA requests no Internet permission. Camera frames and voice transcripts are not saved. Local preferences include the app list and numerical eye calibration.
+- The media panel uses Android audio settings access for media volume. It does not read playback history. Accessibility checks foreground package and window IDs. It requests no view hierarchy, screen text or screenshots. AURA requests no Internet permission. Camera frames and voice transcripts are not saved. Local preferences include the app list and numerical eye calibration.
 - Eye control is an estimate from iris landmarks. Lighting, glasses, head movement and device speed affect performance. The fps display measures processed frames. The ms display estimates analysis-to-UI time, excluding camera exposure and display scanout. Neither guarantees a particular performance level.
 - CI produces a debug-signed beta. Future builds may have different signing keys, so Android can reject an in-place update. Removing a version clears its local preferences.
 
@@ -83,7 +98,7 @@ If the phone supports on-device speech recognition, enable One-command mic befor
 
 ### Building
 
-The app ID is `com.aura.touchless.v30`. The [workflow](.github/workflows/android.yml) uses JDK 17, Gradle 8.9, Android SDK 35 and an isolated Android 16 emulator. For a local debug build with those tools, Bash, curl and sha256sum, run the following from the repository root.
+The app ID is `com.aura.touchless.v40`. The [workflow](.github/workflows/android.yml) uses JDK 17, Gradle 8.9, Android SDK 35 and an isolated Android 16 emulator. For a local debug build with those tools, Bash, curl and sha256sum, run the following from the repository root.
 
 ```sh
 bash scripts/models.sh

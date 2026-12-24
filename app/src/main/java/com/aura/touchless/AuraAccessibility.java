@@ -92,6 +92,16 @@ public final class AuraAccessibility extends AccessibilityService {
 
     boolean canAct() { return windowReady() && unlocked(); }
 
+    // Keep island controls reachable by dwell even while edge scrolling is on.
+    boolean blockReading(long now) {
+        if (control.expanded() || drag.active(now)) return true;
+        if (pointer.cursor.live()==null) return false;
+        float x=pointer.px(), y=pointer.py();
+        int margin=dp(this,14);
+        return Math.abs(x-pointer.getWidth()*.5f)<=control.getWidth()*.5f+margin &&
+                (atTop ? y : pointer.getHeight()-y)<=control.getHeight()+margin;
+    }
+
     private WindowManager.LayoutParams params(int width, int height, boolean touchable) {
         int flags=WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED;

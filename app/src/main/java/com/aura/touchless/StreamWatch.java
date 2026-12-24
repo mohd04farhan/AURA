@@ -24,7 +24,13 @@ final class StreamWatch {
         next=now+(attempts==0 ? 700 : attempts==1 ? 1700 : 3500);
     }
 
-    Decision check(long now) {
+    Decision check(long now) { return check(now,-1); }
+
+    Decision check(long now,long analyzingSince) {
+        // A slow worker can still be receiving camera input. Never dispatch stale
+        // measurements but allow a bounded grace period before replacing its stream.
+        if (!broken && analyzingSince>=0 && now-analyzingSince<9500 && last>=0 && now-last>650)
+            return Decision.CLEAR;
         if (!broken && ((last<0 && now-started>=(attempts==0 ? 25000 : 8000)) || (last>=0 && now-last>=3400))) fail(now);
         if (broken) {
             if (attempts>=3) return Decision.PAUSE;

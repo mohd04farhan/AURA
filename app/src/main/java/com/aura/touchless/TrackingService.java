@@ -303,7 +303,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
             access.render(null,access.idleReason(),false);
             return;
         }
-        motion.blockReading=access.control.expanded() || access.drag.active(now());
+        motion.blockReading=motion.options.reading && access.blockReading(now());
         deliver(motion.update(time,hand,eyes));
     }
 

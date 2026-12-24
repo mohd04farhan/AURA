@@ -56,7 +56,7 @@ final class Vision implements AutoCloseable {
     private String reason="No camera frames";
     private long previous,thermalAt;
     private int thermal;
-    private volatile long newest;
+    private volatile long newest, analyzingSince=-1;
     private volatile int rotationId;
     private ProcessCameraProvider provider;
     private ImageAnalysis analysis;
@@ -173,7 +173,7 @@ final class Vision implements AutoCloseable {
     private final Runnable watch=new Runnable() {
         @Override public void run() {
             if (closed) return;
-            switch (watchdog.check(SystemClock.elapsedRealtime())) {
+            switch (watchdog.check(SystemClock.elapsedRealtime(),analyzingSince)) {
                 case CLEAR:
                     listener.waiting(watchdog.reconnecting() ? reason+" • reconnecting" : "Waiting for camera");
                     break;
@@ -216,6 +216,7 @@ final class Vision implements AutoCloseable {
             }
             if (time-previous<speed.interval(absent<0 ? 0 : time-absent,thermal)) return;
             previous=time;
+            analyzingSince=time;
             bitmap=frame.toBitmap();
             int width=bitmap.getWidth();
             float aspect=(float)bitmap.getHeight()/width;
@@ -245,6 +246,7 @@ final class Vision implements AutoCloseable {
         } catch (LinkageError error) {
             ui.post(() -> fatal("Vision library unavailable on this device"));
         } finally {
+            analyzingSince=-1;
             frame.close();
             if (bitmap!=null && !bitmap.isRecycled()) bitmap.recycle();
         }

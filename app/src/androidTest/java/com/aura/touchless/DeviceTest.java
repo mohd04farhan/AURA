@@ -109,8 +109,12 @@ public class DeviceTest {
                 assertEquals(Motion.Mode.HEAD,prefs.mode());
                 assertTrue(find(root,"Calibrate head").isShown());
                 assertTrue(find(root,"Tune").performClick());
-                assertTrue(find(root,"Dwell click").performClick());
-                assertTrue(find(root,"Smart scroll").performClick());
+                var dwell=(android.widget.Switch)find(root,"Dwell click");
+                var reading=(android.widget.Switch)find(root,"Smart scroll");
+                assertTrue(dwell.isShown() && reading.isShown());
+                dwell.performClick();
+                reading.performClick();
+                assertTrue(dwell.isChecked() && reading.isChecked());
                 assertTrue(prefs.options().dwell && prefs.options().reading);
                 prefs.data.edit().putString(key,"HOME").apply();
                 assertEquals(Motion.Action.HOME,prefs.options(profile).get(SessionOptions.Shortcut.LEFT));
@@ -306,6 +310,7 @@ public class DeviceTest {
                     expected==Motion.Action.ZOOM_IN ? .8f : .3f),null);
         }
         assertEquals(expected,out.action);
+        awaitUi(() -> AuraAccessibility.get()!=null && AuraAccessibility.get().canAct());
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
             assertTrue(AuraAccessibility.get().canAct());
             assertTrue(TrackingService.live.active());

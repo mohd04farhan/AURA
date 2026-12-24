@@ -69,7 +69,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
         content.addView(board);
         LinearLayout panel=stack(this,12);
         panel.setBackground(box(this,0xee101d2d,EDGE,16));
-        status=text(this,fit==null ? "Practice" : "Eye calibration",17,MINT,true);
+        status=text(this,fit==null ? "Practice" : mode==Motion.Mode.HEAD ? "Head calibration" : "Eye calibration",17,MINT,true);
         detail=text(this,"Starting front camera…",14,WHITE,false);
         add(panel,status,0); add(panel,detail,4);
         var panelParams=new FrameLayout.LayoutParams(-1,-2,Gravity.TOP);

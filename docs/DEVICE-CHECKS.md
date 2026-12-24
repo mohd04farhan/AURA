@@ -1,9 +1,16 @@
-# AURA 3 phone checklist
+# AURA 4 phone checklist
 
 These checks are pending until someone tests the updated APK on a phone. Turn off older AURA services first. Use one harmless app with a long scrollable document and another harmless app left unselected. Avoid private content and keep Stop within reach.
 
 | Check | What to observe |
 | --- | --- |
+| Head | Follow six targets by turning gently. Log ten Practice taps, then compare with Eyes at the same distance. |
+| Air mouse | Point right. Open the palm and reposition the hand left. Confirm the pointer stays put. Pinch on one key. |
+| Pinch training | Train with two poses. Compare ten open-to-closed cycles in Practice before and after learning. Check Reset pinch. |
+| Dwell | Before moving there should be no tap. Move to a new target and hold. Confirm one tap, then test a tracking interruption. |
+| Smart scroll | With dwell off, move to the bottom center on a test page. Return to the middle to stop. Repeat at the top. |
+| Profiles | Choose two test apps, change only one app’s fist mapping, then switch between them and verify the correct action. |
+| Assistant | Verify the media keys with your own active player at low volume. Check Reading on and off. |
 | Continuous scroll | Use a long document. Slide up with two fingers and hold. Lower the fingers, then test loss of tracking. Confirm repeats stop in both cases. |
 | Drag | In a simple drawing app use Drag to mark two points. Verify one line. Try losing tracking after Pick and confirm no stray drop. |
 | Custom controls | Change the left slide to Home, check the result in Practice, then reset. |
@@ -26,7 +33,11 @@ These checks are pending until someone tests the updated APK on a phone. Turn of
 | App and orientation | Switch to an unselected app. Input should be disabled there. Rotate during Hand mode. In Eyes mode, return to the calibrated orientation or recalibrate. |
 | Stop | Test the Stop button and notification. Lock the device. The camera and overlay should disappear and should stay off after unlocking. |
 
-If input fires after Stop or on a blocked screen, disable AURA 3 Accessibility immediately. Report the affected mode, app, expanded island message, and visible fps and ms. No camera footage or private screenshots are necessary.
+If input fires after Stop or on a blocked screen, disable AURA 4 Accessibility immediately. Report the affected mode, app, expanded island message, and visible fps and ms. No camera footage or private screenshots are necessary.
+
+## V4 synthetic pointer comparison
+
+At 33 ms per simulated sample, the same test below produced 0.065% mean absolute deviation on V4 versus 0.088% on V3. The 90% step took one frame on V4 and two on V3. These are filter measurements. Hardware FPS, system latency, gesture accuracy, unintended clicks, camera recovery and thermal performance require physical phone tests.
 
 ## V3 synthetic pointer comparison
 
