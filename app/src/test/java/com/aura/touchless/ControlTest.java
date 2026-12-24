@@ -325,6 +325,18 @@ public final class ControlTest {
         var cal=center.apply(CAL);
         check(cal!=null && Math.abs(cal.x(eye)-.5f)<.001f && Math.abs(cal.y(eye)-.5f)<.001f);
     }
+    @Test public void centerRestartsAfterFaceLeavesView() {
+        var center=new Calibration.Center();
+        for (int t=0;t<=1200;t+=60) check(!center.add(gaze(.07f,0),t));
+        check(center.count>0);
+        check(!center.add(null,1900));
+        check(center.count==0);
+        boolean done=false;
+        for (int t=2100;t<=5200 && !done;t+=60) done=center.add(CENTER,t);
+        check(done);
+        var cal=center.apply(CAL);
+        check(cal!=null && Math.abs(cal.x(CENTER)-.5f)<.001f);
+    }
     @Test public void calibrationSurvivesOneBlink() {
         var fit=new Calibration.Fit();
         for (int t=0;t<1200;t+=80) fit.add(CENTER,t);

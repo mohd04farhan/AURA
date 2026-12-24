@@ -110,14 +110,18 @@ final class Calibration {
     /** A user-triggered drift correction cannot change the learnt directional gains. */
     static final class Center {
         private final float[] xs=new float[12], ys=new float[12];
-        private long start=-1,last=-1;
+        private long start=-1,lastSeen=-1,lastSample=-1;
         int count;
         boolean add(Signals.Eyes eyes,long time) {
-            if (last>=0 && time-last>550) { start=-1; count=0; }
+            if (lastSeen>=0 && time-lastSeen>550) {
+                start=lastSeen=lastSample=-1;
+                count=0;
+            }
             if (eyes==null || !eyes.usable()) return false;
+            lastSeen=time;
             if (start<0) start=time;
-            if (time-start<900 || time-last<40) return false;
-            last=time;
+            if (time-start<900 || time-lastSample<40) return false;
+            lastSample=time;
             xs[count]=eyes.x; ys[count]=eyes.y;
             return ++count==xs.length;
         }

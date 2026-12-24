@@ -10,7 +10,7 @@ These checks are pending until someone tests the updated APK on a phone. Turn of
 | Swipe | Raise index and middle fingers. Wait for Two fingers. Move up, lower, then raise and move down. Test five swipes each way on the long page. Compare with the bar arrows. |
 | Back and Home | Open a second page. Use two fingers left for Back. Hold a fist for about one second for Home. Repeat with the bar buttons. |
 | Cursor | In Practice, note hits out of ten, displayed fps and ms while moving left and right. Compare with Battery saver off and on. Report any long freezes. |
-| Eyes | Follow all six targets. Count hits out of ten on the practice board. Test a brief normal blink and one deliberate wink. Use Center if aim drifts during a live session. |
+| Eyes | Follow all six targets. Count hits out of ten on the practice board. Test a brief normal blink and one deliberate wink. Use Center if aim drifts during a live session. Briefly look away during Center, return and check that the dot can finish collecting a fresh set of samples. |
 | Hybrid | Aim using eyes and pinch once. Keep holding and check that it does not repeat. |
 | App and orientation | Switch to an unselected app. Input should be disabled there. Rotate during Hand mode. In Eyes mode, return to the calibrated orientation or recalibrate. |
 | Stop | Test the Stop button and notification. Lock the device. The camera and overlay should disappear and should stay off after unlocking. |
@@ -19,7 +19,7 @@ If input fires after Stop or on a blocked screen, disable AURA 2.1 Accessibility
 
 ## Automated checks for 2.1
 
-[Candidate build 12](https://github.com/mohd04farhan/AURA/actions/runs/51506147265) passed 33 JVM tests and five Android 16 emulator tests. The hand model classified the pointing, two-finger and fist reference images. The face model returned usable iris and eyelid measurements for a reference portrait. A test app confirmed tap, scroll and zoom from replayed measurements. Back returned to the dashboard, where input was blocked. Home reached the launcher. A slow frame was observed on the emulator. The fixture test does not measure live recognition accuracy or guarantee latency on a physical phone.
+[Candidate build 14](https://github.com/mohd04farhan/AURA/actions/runs/51508063100) passed 34 JVM tests and five Android 16 emulator tests. The hand model classified the pointing, two-finger and fist reference images. The face model returned usable iris and eyelid measurements for a reference portrait. A test app confirmed a first tap on two separate launches, scrolling in both directions and zoom from replayed measurements. Back returned to the dashboard, where input was blocked. Home reached the launcher. A slow frame was observed on the emulator. The fixture test does not measure live recognition accuracy or guarantee latency on a physical phone.
 
 ### Cursor response comparison
 
