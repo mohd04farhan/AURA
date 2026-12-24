@@ -223,6 +223,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
     @Override public void waiting(String message) {
         if (!active()) return;
         cameraState=message;
+        returning.reset();
         center=null;
         motion.reset();
         access.waiting(message,!needsRotation && voice==null);
@@ -242,6 +243,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
         if (!active() || time<switched || !alignDisplay()) return;
         if (!access.unlocked()) { end("Phone locked"); return; }
         cameraState=null;
+        if (delayed) { lastFrame=0; fps=0; }
         delayed=false;
         if (lastFrame!=0 && time>lastFrame) {
             float instant=1000f/(time-lastFrame);

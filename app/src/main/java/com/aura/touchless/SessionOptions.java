@@ -5,7 +5,7 @@ import static com.aura.touchless.Motion.Action;
 /** Settings are snapshotted at the start of a session. */
 final class SessionOptions {
     enum Speed {
-        SAVER("Battery saver",82), BALANCED("Balanced",40), FAST("Performance",20);
+        SAVER("Battery saver",82), BALANCED("Balanced",29), FAST("Performance",16);
         final String title;
         final int ms;
         Speed(String title,int ms) { this.title=title; this.ms=ms; }

@@ -1,16 +1,29 @@
-# AURA 2.2 · Android beta
+# AURA 3 · Android beta
 
 Control Home and selected apps with the front camera. Use Hand for finger control, Eyes for gaze and winks, or Hybrid for gaze and a confirming pinch. The beta targets ARM Android phones running Android 8 or later.
 
 ## Phone se setup
 
-1. Purani AURA mein **Stop** dabao aur uski Accessibility service off karo. AURA 2.2 alag install hoti hai. Purana app uninstall karne ki zaroorat nahi hai.
-2. GitHub mein sign in karke [latest successful main build](https://github.com/mohd04farhan/AURA/actions/workflows/android.yml?query=branch%3Amain) se **AURA-2.2-beta.apk** download karo. Source check karke install karo.
-3. **AURA 2.2 → Hand → Practice inside AURA** kholo. Camera allow karo. Phone stable rakho. Index finger se aim karo, thumb aur index milao, phir alag karo. Practice mein gestures sirf AURA ke andar simulate hote hain.
+1. Purani AURA mein **Stop** dabao aur uski Accessibility service off karo. AURA 3 alag install hoti hai. Purana app uninstall karne ki zaroorat nahi hai.
+2. GitHub mein sign in karke [latest successful main build](https://github.com/mohd04farhan/AURA/actions/workflows/android.yml?query=branch%3Amain) se **AURA-3.0-beta.apk** download karo. Source check karke install karo.
+3. **AURA 3 → Hand → Practice inside AURA** kholo. Camera allow karo. Phone stable rakho. Index finger se aim karo, thumb aur index milao, phir alag karo. Practice mein gestures sirf AURA ke andar simulate hote hain.
 4. **Choose apps** mein ek reader select karo. **Select all apps** se list mein dikh rahe sab apps select hote hain. Private apps untick karke **Save** dabao. **Clear all** list reset karta hai. **Cancel** purani selection rakhta hai. Home alag se included hai. Naye apps khud select nahi hote.
-5. Cross-app control chahiye toh **Accessibility settings → AURA 2.2** enable karo. Agar Android permission block kare toh Practice use karo.
+5. Cross-app control chahiye toh **Accessibility settings → AURA 3** enable karo. Agar Android permission block kare toh Practice use karo.
 6. Upar ki black **AURA Ready** pill tap karo. **Start phone control** dabao, permissions check karo, phir **Open Home screen** se chosen app kholo. Dashboard aur unselected apps par cursor off rahega.
 7. Session ke dauran pill tap karke **Pause**, **Resume**, **Stop**, navigation aur performance readings dekho. Pill phir tap karne se collapse hogi. **↕** se top aur bottom switch karo. Notification mein bhi Stop available hai.
+
+## V3 controls
+
+| Feature | Phone par kaise use karein |
+| --- | --- |
+| Continuous scroll | Session settings mein on karo. Index aur middle finger ka V bana kar upar ya neeche slide karo. Position hold karoge toh scroll repeat hoga. Fingers neeche karo ya original position par laao to stop. |
+| Customize gestures | Left slide, right slide aur fist ko Back, Home, Recents, scroll, zoom ya Off assign karo. Reset all se default mappings wapas aati hain. |
+| Drag | Selected app mein island kholo aur Drag select karo. Pick par object ko pinch ya wink se select karo. Drop par destination select karo. Har step ke liye 12 seconds hain. Cancel ke liye pill khol do. Ye ek normal drag hai. Long press maangne wale apps mein kaam nahi karega. |
+| Touchless typing pad | AURA dashboard se kholo. Pinch ya wink se keys select karo. Shift, 123, Space, Del aur Copy available hain. Copy se clipboard mein draft jaata hai. Doosri app mein khud paste karo. Draft local hai aur pad close ya rotate hone par clear ho sakta hai. |
+| Auto center on return | Eyes ya Hybrid mein optional hai. Face lagbhag 2 seconds ke liye frame se bahar jaane ke baad wapas aaye toh center dot dekho. Sirf chhoti aur stable corrections current session mein apply hoti hain. |
+| Camera performance | Balanced se start karo. Lag ho toh Performance compare karo. Battery saver kam frames process karta hai. Balanced aur Battery saver mein detection na hone par analysis slow hota hai. |
+
+Open the island to see processed frames per second, mean analysis time and the percentage of recent usable frames with the required landmarks. For Hybrid this percentage tracks face presence. A high detection percentage cannot establish accuracy. Compare readings under the same lighting. Battery, heat, lag and eye accuracy still need testing on the actual phone.
 
 ## Cursor and sensitivity
 
@@ -25,7 +38,7 @@ Adjust **Hand sensitivity** or **Eye sensitivity** on the dashboard in 5% steps.
 
 The black pill is AURA’s own Dynamic Island-style control. It sits inside the app while idle. During a live session it uses the existing accessibility overlay. Only the pill takes touches when collapsed. Camera use continues if your hand leaves view. Use Pause or Stop when taking a break.
 
-## Gestures
+## Default gestures
 
 | Mode | What to do | Result |
 | --- | --- | --- |
@@ -53,7 +66,7 @@ If the phone supports on-device speech recognition, enable One-command mic befor
 | --- | --- |
 | Idle or disabled keys | Switch to Home or a chosen app. Stop before changing the app list. The screen must be unlocked. |
 | Waiting or Reconnecting | Input is cleared while AURA tries to restore frames. Close competing camera apps. After three unsuccessful retries, use Resume or Retry. |
-| Slow frame | Old measurements are discarded. Try Hand only, leave Battery saver off for responsiveness, and check the displayed fps and ms. |
+| Slow frame | Old measurements are discarded. Try Hand only, choose Performance for responsiveness, and check the displayed fps and ms. |
 | Tracking continues without a hand | Expected during active sessions. Use Pause or Stop when leaving the phone. |
 | Unwanted pause | Check Pause gestures. Press Resume. A paused session ends after two minutes. |
 | Aim drifts or misses small targets | Use Center, repeat calibration, or use Hand for precise aiming. |
@@ -70,7 +83,7 @@ If the phone supports on-device speech recognition, enable One-command mic befor
 
 ### Building
 
-The app ID is `com.aura.touchless.v22`. The [workflow](.github/workflows/android.yml) uses JDK 17, Gradle 8.9, Android SDK 35 and an isolated Android 16 emulator. For a local debug build with those tools, Bash, curl and sha256sum, run the following from the repository root.
+The app ID is `com.aura.touchless.v30`. The [workflow](.github/workflows/android.yml) uses JDK 17, Gradle 8.9, Android SDK 35 and an isolated Android 16 emulator. For a local debug build with those tools, Bash, curl and sha256sum, run the following from the repository root.
 
 ```sh
 bash scripts/models.sh

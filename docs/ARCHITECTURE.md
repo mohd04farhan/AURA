@@ -1,10 +1,10 @@
-# AURA 2.2 design
+# AURA 3 design
 
 ## Camera and session
 
 Only the visible dashboard requests permissions and starts the private, non-sticky camera foreground service. Microphone access is opt-in and limited to single on-device commands. Stop remains available in the tracking notification and the expanded control island. Pause closes the camera. A paused session ends after two minutes. Lock, loss of accessibility, removal from Recents and explicit Stop end tracking. No restart on boot. A missing hand resets gesture intent immediately and leaves a passive amber ring in a permitted foreground app.
 
-CameraX supplies a latest-frame stream. The normal path requests native rotation and RGBA conversion, with no second app-side bitmap rotation. The Hand mode target is 480 by 360. Face modes request 640 by 480. Device resolution negotiation and display orientation determine the actual size. Analysis intervals are at least 29 ms in normal mode and 84 ms in Battery saver. A single worker serializes MediaPipe initialization, inference and teardown. Every frame closes in a finally block. Only measurements cross to the UI thread.
+CameraX supplies a latest-frame stream. The normal path requests native rotation and RGBA conversion, with no second app-side bitmap rotation. The Hand mode target is 480 by 360. Face modes request 640 by 480. Device resolution negotiation and display orientation determine the actual size. Minimum analysis intervals are 16 ms in Performance, 29 ms in Balanced and 82 ms in Battery saver. After two seconds of detection loss, Balanced and Battery saver back off to 100 and 170 ms respectively. Device frame delivery and processing costs also limit throughput. A single worker serializes MediaPipe initialization, inference and teardown. Every frame closes in a finally block. Only measurements cross to the UI thread.
 
 Changing rotation updates CameraX in place and clears pending actions. Eye input waits for an orientation-specific calibration. A gap over 650 ms clears pending input. StreamWatch allows a startup grace period and retries an interrupted stream up to three times with backoff, falling back to CameraX's default output format. A generation counter rejects callbacks from replaced bindings. After six seconds of stable frames the retry budget resets. Slow frames at or above 425 ms are ignored for input. Stop and Pause cancel retries.
 
@@ -17,6 +17,12 @@ Sensitivity maps centered coordinates before smoothing. At 100% it is the identi
 Signals normalizes gaps by palm length and measures finger extension using segment straightness and distance from the wrist. For two fingers, Motion tracks midpoint and spread separately. The movement threshold scales with the hand. A change to another definite pose or loss of the hand resets the anchor. A short uncertain classification is tolerated. Home needs a held fist. Gesture pausing is opt-in. Cooldowns and release checks prevent repeated taps.
 
 Gaze uses both iris centers relative to the eye corners. The calibration sequence collects six medians, including a second center measurement. Directional gain is estimated separately on each side. The fit rejects excessive jitter, inconsistent center measurements and near-parallel axes. Center corrects a small offset without changing the learnt gains. It blocks taps during correction. A three-sample gaze median suppresses isolated jumps. A time-dependent smoothing filter moves quickly on large displacements and damps jitter near the target.
+
+A small reversal near the cursor reduces the smoothing coefficient for that frame. Hybrid freezes gaze during pinch closure. Optional guided centering follows a face loss of at least 1.8 seconds with a 20-second cooldown. It requires stable samples from a visible target and rejects offsets above 0.16 normalized distance. Automatic corrections do not overwrite the stored calibration.
+
+Continuous scroll requires a fresh two-finger measurement every time. The first repeat waits 950 ms. Further repeats wait at least 700 ms. A horizontal remap cannot start repetition. Gesture mappings are restricted to navigation, zoom, scrolling or Off.
+
+Drag stores two points in the current window and uses one 560 ms stroke. No synthetic touch is held between the two selections. Tracking loss cancels selection and suppresses a possible orphan drop. Stop, rotation and window changes also clear the points. Typing uses local button hit testing in PracticeActivity. Copy is an explicit clipboard write. The pad has no text injection path into another app.
 
 ## Cross-app boundary
 

@@ -205,14 +205,15 @@ public final class AuraAccessibility extends AccessibilityService {
 
     void render(Motion.Output current, String message, boolean paused) {
         if (session==null) return;
-        if (paused || !windowReady() || current==null || !current.visible) drag.clear();
+        if (paused || !windowReady()) drag.clear();
+        else if (current==null || !current.visible) drag.cancel(SystemClock.elapsedRealtime());
         pointer.setCursor(paused || !windowReady() ? null : current);
         updateStatus(message,paused);
     }
 
     void waiting(String message,boolean park) {
         if (session==null) return;
-        drag.clear();
+        drag.cancel(SystemClock.elapsedRealtime());
         if (park && session.active() && canAct()) pointer.park();
         else pointer.setCursor(null);
         updateStatus(message,!session.active());
@@ -284,6 +285,7 @@ public final class AuraAccessibility extends AccessibilityService {
                 return sendGesture(new GestureDescription.Builder()
                         .addStroke(new GestureDescription.StrokeDescription(path,0,560)).build());
             }
+            if (drag.suppressTap(now)) return false;
             dispatched=now;
             path.moveTo(x,y);
         } else {

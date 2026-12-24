@@ -489,11 +489,11 @@ public final class ControlTest {
         check(s.average()==100 && s.percent()==100);
     }
     @Test public void powerModesThrottleIdleAnalysis() {
-        check(SessionOptions.Speed.FAST.interval(10000)==20);
+        check(SessionOptions.Speed.FAST.interval(10000)==16);
         check(SessionOptions.Speed.SAVER.interval(0)==82);
         check(SessionOptions.Speed.SAVER.interval(3000)==170);
         check(SessionOptions.Speed.BALANCED.interval(3000)==100);
-        check(SessionOptions.Speed.BALANCED.interval(0)==40);
+        check(SessionOptions.Speed.BALANCED.interval(0)==29);
     }
     @Test public void dragExpiresAndForgetsOrigin() {
         var drag=new Drag();
@@ -509,5 +509,27 @@ public final class ControlTest {
         var o=m.update(700,CLOSE,gaze(-.04f,0));
         eq(o.action,TAP);
         check(Math.abs(o.x-.5f)<.001f);
+    }
+
+    @Test public void interruptedDropCannotBecomeTap() {
+        var drag=new Drag();
+        drag.begin(1000); drag.pick(11,20,1300); drag.cancel(2000);
+        check(!drag.picked() && drag.suppressTap(2400));
+        check(!drag.suppressTap(3000));
+        drag.begin(4000); drag.cancel(4500);
+        check(!drag.suppressTap(10000));
+    }
+    @Test public void fingertipShakeRejectedWithoutSlowingLargeSteps() {
+        var m=new Motion(HAND,null);
+        double sum=0;
+        for (int i=0;i<120;i++) {
+            float jitter=i<20 ? 0 : (i%2==0 ? -.006f : .006f);
+            var out=m.update(i*33,new Signals.Hand(.5f+jitter,.5f,.9f,POINT),null);
+            if (i>=20) sum+=Math.abs(out.x-.5);
+        }
+        check(sum/100<.001f);
+        var right=new Signals.Hand(.796f,.5f,.9f,POINT);
+        m.update(120*33,right,null);
+        check(m.update(121*33,right,null).x>=.86f);
     }
 }
