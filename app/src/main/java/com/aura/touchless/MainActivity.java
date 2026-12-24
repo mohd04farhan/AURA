@@ -35,8 +35,8 @@ public final class MainActivity extends ComponentActivity {
     private final Button[] modes=new Button[3];
     private Prefs prefs;
     private TextView state, info, scope, permissions, title;
-    private Button practice, start, calibrate, accessibility, choose, clear;
-    private Switch saver, voice;
+    private Button practice, start, calibrate, accessibility, choose, clear, home;
+    private Switch saver, voice, gesturePause;
     private boolean speech;
     private long startingUntil;
 
@@ -63,7 +63,7 @@ public final class MainActivity extends ComponentActivity {
         TextView brand=text(this,"AURA",24,WHITE,true);
         brand.setLetterSpacing(.14f);
         part(header,brand,1,10);
-        TextView badge=text(this,"V2  /  BETA",11,MINT,true);
+        TextView badge=text(this,"2.1  /  BETA",11,MINT,true);
         badge.setLetterSpacing(.1f);
         header.addView(badge);
         add(body,header,2);
@@ -104,6 +104,11 @@ public final class MainActivity extends ComponentActivity {
             else request(PRACTICE);
         });
         add(hero,practice,8);
+        home=button(this,"Open Home screen",PANEL,v ->
+                startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
+        home.setVisibility(View.GONE);
+        add(hero,home,8);
         add(body,hero,20);
 
         add(body,heading("Phone access"),23);
@@ -125,6 +130,9 @@ public final class MainActivity extends ComponentActivity {
         voice=option("One-command mic","voice",prefs.voice());
         add(options,saver,0);
         add(options,text(this,"Limit analysis to about 12 frames per second.",14,MUTED,false),2);
+        gesturePause=option("Pause gestures","gesturePause",prefs.gesturePause());
+        add(options,gesturePause,14);
+        add(options,text(this,"Off by default. Turn on to pause with an open palm or both eyes closed for 2.2 seconds.",14,MUTED,false),2);
         add(options,voice,14);
         add(options,text(this,speech ? "Press Mic for a single offline command in English (India)." :
                 "On-device speech recognition is unavailable on this phone.",14,MUTED,false),2);
@@ -140,10 +148,10 @@ public final class MainActivity extends ComponentActivity {
         guide(guide,"Point & pinch","Aim with one index finger. Touch thumb to index briefly, then separate to rearm.");
         guide(guide,"Scroll & navigate","Slide two fingers up or down. Slide left for Back or right for Recents. Lower them between moves.");
         guide(guide,"Zoom","Hold two fingers upright and spread them apart or bring them together. Keep their midpoint steady. Zoom works in supported apps.");
-        guide(guide,"Home & pause","Hold a fist for 1.3 seconds for Home. Hold an open palm for 1.1 seconds to pause.");
-        guide(guide,"Eyes & hybrid","Keep the phone still. In Eyes mode, close one eye for 0.5–1 second and reopen to tap. Wink on the extra keys for navigation. In Hybrid, look and pinch. Close both eyes for 2 seconds to pause.");
+        guide(guide,"Home & pause","Hold a fist for about 1 second for Home. You can also use Back, Home, ↑ and ↓ on the floating bar in a chosen app. Use Pause to turn the camera off.");
+        guide(guide,"Eyes & hybrid","Keep the phone still. In Eyes mode, close one eye for 0.5–1 second and reopen to tap. Wink on the extra keys for navigation. In Hybrid, look and pinch. If aim drifts, press Center on the bar and look at the center dot.");
         guide(guide,"Voice","Press Mic and say Home, Back, Recent apps, Scroll up, Scroll down, Zoom in, Zoom out, Pause or Stop.");
-        guide(guide,"End a session","Use Stop in the floating bar or notification. Tap ↕ to move the bar. Screen lock and rotation end tracking.");
+        guide(guide,"End a session","Use Stop in the floating bar or notification. Tap ↕ to move the bar. Screen lock ends tracking. Eye mode needs calibration for each orientation.");
         add(body,guide,10);
         add(body,text(this,"Front camera processing stays on this phone. Only preferences, selected apps and calibration numbers are saved.",13,MUTED,false),18);
     }
@@ -194,7 +202,7 @@ public final class MainActivity extends ComponentActivity {
             case EYES -> "Look to aim. Hold one wink, then reopen to tap.";
             case HYBRID -> "Look to aim. Pinch to tap. Use two fingers to scroll.";
         };
-        info.setText(running ? "Go to Home or open a chosen app. Use the floating bar to pause or stop." :
+        info.setText(running ? "Tap Open Home screen or switch to a chosen app. Gesture input is off on this dashboard." :
                 guide+(gaze ? (calibrated ? " Calibration saved for this orientation." : " Calibrate before use.") : ""));
         calibrate.setVisibility(gaze && idle ? View.VISIBLE : View.GONE);
         calibrate.setText(calibrated ? "Recalibrate eyes" : "Calibrate eyes");
@@ -205,12 +213,13 @@ public final class MainActivity extends ComponentActivity {
         start.setEnabled(!pending);
         practice.setText(running ? (service.active() ? "Pause" : "Resume") : "Practice inside AURA");
         practice.setEnabled(!pending);
+        home.setVisibility(running && service.active() ? View.VISIBLE : View.GONE);
         boolean enabled=AuraAccessibility.get()!=null;
         int count=prefs.selected().size();
         scope.setText(count==1 ? getString(R.string.allowed_one) : getString(R.string.allowed_apps,count));
         permissions.setText(enabled ? "Accessibility connected" : "Accessibility off  •  Practice still works");
         permissions.setTextColor(enabled ? MINT : AMBER);
-        for (View v:new View[]{accessibility,choose,saver,clear}) v.setEnabled(idle);
+        for (View v:new View[]{accessibility,choose,saver,gesturePause,clear}) v.setEnabled(idle);
         voice.setEnabled(idle && speech);
     }
 
@@ -222,7 +231,7 @@ public final class MainActivity extends ComponentActivity {
 
     private void explain() {
         new AlertDialog.Builder(this).setTitle("Allow touchless input?")
-                .setMessage("AURA uses Accessibility to identify the foreground app, show a cursor and perform gestures such as taps and Home. It does not request screen contents. Enable AURA V2 only if you want this access. You can turn it off here at any time.")
+                .setMessage("AURA uses Accessibility to identify the foreground app, show a cursor and perform gestures such as taps and Home. It does not request screen contents. Enable AURA 2.1 only if you want this access. You can turn it off here at any time.")
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Open settings",(d,i) -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
                 .show();
@@ -234,7 +243,7 @@ public final class MainActivity extends ComponentActivity {
             request(CALIBRATE); return;
         }
         new AlertDialog.Builder(this).setTitle("Start phone control?")
-                .setMessage("AURA will keep using your front camera while you use other apps. Gestures can tap by mistake. Start on Home. Avoid passwords and purchases. Stop using the floating bar or notification."
+                .setMessage("AURA will keep using your front camera while you use other apps. Gestures can tap by mistake. Tracking continues when your hand leaves view. Avoid passwords and purchases. Stop using the floating bar or notification."
                         +(prefs.voice() ? "\n\nMic is enabled for one command per press." : ""))
                 .setPositiveButton("Start",(d,i) -> request(LIVE)).setNegativeButton("Cancel",null).show();
     }

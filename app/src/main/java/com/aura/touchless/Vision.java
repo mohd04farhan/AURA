@@ -2,7 +2,7 @@ package com.aura.touchless;
 
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.Matrix;
+import android.view.Surface;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -34,6 +34,7 @@ final class Vision implements AutoCloseable {
         void sample(long time, Signals.Hand hand, Signals.Eyes eyes);
         void failed(String message);
         void delayed();
+        void waiting(String message);
     }
 
     // Serialize native model teardown and creation across practice and live sessions.
@@ -43,7 +44,15 @@ final class Vision implements AutoCloseable {
     private final Listener listener;
     private final Motion.Mode mode;
     private final int interval;
+    private final StreamWatch watchdog=new StreamWatch();
+    private LifecycleOwner owner;
+    private PreviewView view;
+    private int rotation;
+    private volatile int generation;
     private volatile boolean closed;
+    private boolean ready, retrying;
+    private int lastSize;
+    private String reason="No camera frames";
     private long previous;
     private ProcessCameraProvider provider;
     private ImageAnalysis analysis;
@@ -55,10 +64,15 @@ final class Vision implements AutoCloseable {
         this.app=ctx.getApplicationContext();
         this.mode=mode;
         this.listener=listener;
-        interval=saver ? 84 : 50;
+        interval=saver ? 84 : 29;
     }
 
     void start(LifecycleOwner owner, PreviewView view, int rotation) {
+        this.owner=owner;
+        this.view=view;
+        this.rotation=rotation;
+        watchdog.begin(SystemClock.elapsedRealtime());
+        ui.postDelayed(watch,300);
         WORKER.execute(() -> {
             if (closed) return;
             try {
@@ -72,9 +86,14 @@ final class Vision implements AutoCloseable {
                             .setBaseOptions(model("face")).setNumFaces(1)
                             .setRunningMode(RunningMode.VIDEO).build());
                 }
-                ui.post(() -> bind(owner,view,rotation));
+                ui.post(() -> {
+                    if (closed) return;
+                    ready=true;
+                    watchdog.begin(SystemClock.elapsedRealtime());
+                    bind();
+                });
             } catch (RuntimeException | LinkageError error) {
-                fail("Model could not load. Check APK and device support.");
+                ui.post(() -> fatal("Model could not load. Check device support."));
             }
         });
     }
@@ -83,18 +102,35 @@ final class Vision implements AutoCloseable {
         return BaseOptions.builder().setModelAssetPath(name+"_landmarker.task").build();
     }
 
-    private void bind(LifecycleOwner owner, PreviewView view, int rotation) {
+    void rotate(int target) {
+        rotation=target;
+        if (analysis!=null) analysis.setTargetRotation(target);
+        if (preview!=null) preview.setTargetRotation(target);
+    }
+
+    int width() { return lastSize; }
+
+    private void bind() {
         if (closed) return;
+        int id=++generation;
         try {
             var future=ProcessCameraProvider.getInstance(app);
             future.addListener(() -> {
-                if (closed) return;
+                if (closed || id!=generation) return;
                 try {
                     provider=future.get();
-                    analysis=new ImageAnalysis.Builder().setTargetRotation(rotation)
-                            .setTargetResolution(new Size(640,480))
-                            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build();
-                    analysis.setAnalyzer(WORKER,this::analyze);
+                    boolean small=mode==Motion.Mode.HAND || retrying;
+                    boolean portrait=rotation==Surface.ROTATION_0 || rotation==Surface.ROTATION_180;
+                    int w=small ? 480 : 640, h=small ? 360 : 480;
+                    // The front sensor is portrait on typical phones after CameraX rotation.
+                    var request=new ImageAnalysis.Builder().setTargetRotation(rotation)
+                            .setTargetResolution(portrait ? new Size(h,w) : new Size(w,h))
+                            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST);
+                    // CameraX's native conversion path avoids a second rotated bitmap.
+                    // A failed stream falls back to its default format on rebind.
+                    if (!retrying) request.setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888);
+                    analysis=request.setOutputImageRotationEnabled(true).build();
+                    analysis.setAnalyzer(WORKER,frame -> analyze(frame,id));
                     if (view==null) {
                         provider.bindToLifecycle(owner,CameraSelector.DEFAULT_FRONT_CAMERA,analysis);
                     } else {
@@ -102,16 +138,57 @@ final class Vision implements AutoCloseable {
                         preview.setSurfaceProvider(view.getSurfaceProvider());
                         provider.bindToLifecycle(owner,CameraSelector.DEFAULT_FRONT_CAMERA,analysis,preview);
                     }
-                } catch (Exception error) {
-                    fail("Front camera unavailable. Close other camera apps and retry.");
+                } catch (Exception problem) {
+                    recover("Front camera busy",id);
                 }
             }, ContextCompat.getMainExecutor(app));
-        } catch (RuntimeException e) {
-            fail("Unable to start CameraX.");
+        } catch (RuntimeException problem) {
+            recover("CameraX unavailable",id);
         }
     }
 
-    private static float[] coords(List<NormalizedLandmark> points, float aspect) {
+    private void unbind() {
+        generation++;
+        if (analysis!=null) analysis.clearAnalyzer();
+        if (provider!=null && analysis!=null) {
+            if (preview!=null) provider.unbind(analysis,preview);
+            else provider.unbind(analysis);
+        }
+        analysis=null; preview=null;
+    }
+
+    private void recover(String message,int id) {
+        if (closed || id!=generation) return;
+        reason=message;
+        unbind();
+        watchdog.fail(SystemClock.elapsedRealtime());
+        listener.waiting(message+" • reconnecting");
+    }
+
+    private final Runnable watch=new Runnable() {
+        @Override public void run() {
+            if (closed) return;
+            switch (watchdog.check(SystemClock.elapsedRealtime())) {
+                case CLEAR:
+                    listener.waiting(watchdog.reconnecting() ? reason+" • reconnecting" : "Waiting for camera");
+                    break;
+                case RETRY:
+                    if (!ready) { fatal("Model startup timed out"); return; }
+                    unbind();
+                    retrying=true;
+                    listener.waiting("Reconnecting camera "+watchdog.attempts()+"/3");
+                    bind();
+                    break;
+                case PAUSE:
+                    fatal(reason+". Close other camera apps and retry.");
+                    return;
+                default: break;
+            }
+            if (!closed) ui.postDelayed(this,300);
+        }
+    };
+
+    static float[] coords(List<NormalizedLandmark> points, float aspect) {
         float[] xy=new float[points.size()*2];
         int i=0;
         for (NormalizedLandmark p:points) {
@@ -121,18 +198,16 @@ final class Vision implements AutoCloseable {
         return xy;
     }
 
-    private void analyze(ImageProxy frame) {
-        Bitmap raw=null, rotated=null;
+    private void analyze(ImageProxy frame,int id) {
+        Bitmap bitmap=null;
         try {
             long time=SystemClock.elapsedRealtime();
-            if (closed || time-previous<interval) return;
+            if (closed || id!=generation || time-previous<interval) return;
             previous=time;
-            raw=frame.toBitmap();
-            Matrix m=new Matrix();
-            m.setRotate(frame.getImageInfo().getRotationDegrees());
-            rotated=Bitmap.createBitmap(raw,0,0,raw.getWidth(),raw.getHeight(),m,true);
-            float aspect=(float)rotated.getHeight()/rotated.getWidth();
-            var image=new BitmapImageBuilder(rotated).build();
+            bitmap=frame.toBitmap();
+            int width=bitmap.getWidth();
+            float aspect=(float)bitmap.getHeight()/width;
+            var image=new BitmapImageBuilder(bitmap).build();
             try {
                 var hands=hand==null ? null : hand.detectForVideo(image,time).landmarks();
                 var faces=face==null ? null : face.detectForVideo(image,time).faceLandmarks();
@@ -141,41 +216,37 @@ final class Vision implements AutoCloseable {
                 Signals.Eyes e=faces==null || faces.isEmpty() ? null :
                         Signals.eyes(coords(faces.get(0),aspect));
                 ui.post(() -> {
-                    if (closed) return;
-                    // Slow inference is distinct from a dead camera. Discard stale
-                    // gestures and clear intent even if new frames still arrive.
-                    if (SystemClock.elapsedRealtime()-time>=425) listener.delayed();
+                    if (closed || generation!=id || watchdog.reconnecting()) return;
+                    long delivered=SystemClock.elapsedRealtime();
+                    watchdog.frame(delivered);
+                    lastSize=width;
+                    reason="No camera frames";
+                    if (delivered-time>=425) listener.delayed();
                     else listener.sample(time,h,e);
                 });
-            } finally {
-                image.close();
-            }
-        } catch (RuntimeException | LinkageError e) {
-            fail("Tracking failed. Stop and try again in Hand mode.");
+            } finally { image.close(); }
+        } catch (RuntimeException e) {
+            ui.post(() -> recover("Frame conversion failed",id));
+        } catch (LinkageError error) {
+            ui.post(() -> fatal("Vision library unavailable on this device"));
         } finally {
             frame.close();
-            if (rotated!=null && !rotated.isRecycled()) rotated.recycle();
-            if (raw!=null && raw!=rotated && !raw.isRecycled()) raw.recycle();
+            if (bitmap!=null && !bitmap.isRecycled()) bitmap.recycle();
         }
     }
 
-    private void fail(String message) {
-        ui.post(() -> {
-            if (!closed) {
-                close();
-                listener.failed(message);
-            }
-        });
+    private void fatal(String message) {
+        if (closed) return;
+        close();
+        listener.failed(message);
     }
 
     @Override public void close() {
         if (closed) return;
         closed=true;
-        if (analysis!=null) analysis.clearAnalyzer();
-        if (provider!=null && analysis!=null) {
-            if (preview!=null) provider.unbind(analysis,preview);
-            else provider.unbind(analysis);
-        }
+        ui.removeCallbacks(watch);
+        unbind();
+        owner=null; view=null;
         WORKER.execute(() -> {
             try { if (hand!=null) hand.close(); }
             finally { if (face!=null) face.close(); }

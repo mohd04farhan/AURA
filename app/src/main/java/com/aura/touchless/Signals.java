@@ -5,12 +5,16 @@ final class Signals {
     enum Pose { POINT, TWO, PALM, FIST, OTHER }
 
     static final class Hand {
-        final float x, y, gap, span;
+        final float x, y, gap, span, scale;
         final Pose pose;
         Hand(float x, float y, float gap, Pose pose) {
             this(x,y,gap,pose,0);
         }
         Hand(float x,float y,float gap,Pose pose,float span) {
+            this(x,y,gap,pose,span,.24f);
+        }
+        Hand(float x,float y,float gap,Pose pose,float span,float scale) {
+            this.scale=scale;
             this.span=span;
             this.x = x;
             this.y = y;
@@ -37,8 +41,12 @@ final class Signals {
     }
 
     private static boolean up(float[] p, int tip, float palm) {
-        return length(p, tip, 0) > length(p, tip-2, 0) + .16f*palm
-                && length(p, tip, tip-3) > 1.3f*length(p, tip-2, tip-3);
+        // A finger can be tilted or slightly bent. Compare its distal segment
+        // with its base instead of depending on a perfectly vertical fingertip.
+        float proximal=length(p,tip-2,tip-3), distal=length(p,tip,tip-2);
+        float straight=length(p,tip,tip-3);
+        return straight>.86f*(proximal+distal) && distal>.105f*palm
+                && length(p,tip,0)>length(p,tip-2,0)+.095f*palm;
     }
 
     static Hand hand(float[] p, float aspect) {
@@ -52,20 +60,23 @@ final class Signals {
         if (!Float.isFinite(x + y + gap)) return null;
         Pose pose = Pose.OTHER;
         if (i && m && r && l) pose = Pose.PALM;
-        else if (i && m && !r && !l && gap > .45f) pose = Pose.TWO;
+        else if (i && m && !r && !l) pose = Pose.TWO;
         else if (i && !m) pose = Pose.POINT;
-        else if (!i && !m && !r && !l
-                && length(p, 8, 0) < 1.08f*palm && length(p, 12, 0) < 1.08f*palm
-                && length(p, 16, 0) < 1.08f*palm && length(p, 20, 0) < 1.08f*palm) {
-            pose = Pose.FIST;
+        else if (!i && !m && !r && !l) {
+            int folded=0;
+            for (int tip=8;tip<=20;tip+=4) {
+                if (length(p,tip,0)<1.28f*palm && (length(p,tip,tip-3)<.70f*palm
+                        || length(p,tip,0)<length(p,tip-2,0))) folded++;
+            }
+            if (folded>=3) pose=Pose.FIST;
         }
         if (pose==Pose.TWO) {
             // Use the midpoint so a symmetric spread is distinct from a swipe.
             x=1f-(p[16]+p[24])*.5f;
             y=(p[17]+p[25])*.5f/aspect;
-            return new Hand(x,y,gap,pose,length(p,8,12)/palm);
+            return new Hand(x,y,gap,pose,length(p,8,12)/palm,palm);
         }
-        return new Hand(x, y, gap, pose);
+        return new Hand(x,y,gap,pose,0,palm);
     }
 
     // Project iris displacement into an eye-local basis to compensate for roll.

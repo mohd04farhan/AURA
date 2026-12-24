@@ -7,3 +7,4 @@ local.properties
 *.keystore
 *.apk
 app/src/main/assets/*.task
+app/src/androidTest/assets/*.jpg*

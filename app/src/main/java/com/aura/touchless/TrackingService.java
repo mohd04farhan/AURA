@@ -38,7 +38,11 @@ public final class TrackingService extends LifecycleService implements Vision.Li
     private Prefs prefs;
     private Voice voice;
     private boolean paused, ending, voiceEnabled;
-    private long began, lastFrame, lastSeen, pauseAt, voiceAt, hintUntil, switched;
+    private long lastFrame, pauseAt, voiceAt, hintUntil, switched, centeredAt, statsAt;
+    private String stats="", pauseReason="Paused", cameraState;
+    private Calibration.Center center;
+    private boolean needsRotation;
+    private int age;
     private int rotation;
     private String hint;
     private float fps;
@@ -48,9 +52,11 @@ public final class TrackingService extends LifecycleService implements Vision.Li
     boolean active() { return live==this && !paused && !ending; }
     boolean sawCameraFrame() { return active() && lastFrame!=0; }
     String summary() {
-        if (active() && delayed) return "Slow inference • input suspended";
-        return paused ? "Paused  •  camera off" :
-                motion.mode+"  •  "+(lastFrame==0 ? "Starting camera" : Math.round(fps)+" fps");
+        if (active() && cameraState!=null) return cameraState;
+        if (active() && needsRotation) return "Return to calibrated orientation";
+        if (active() && delayed) return "Slow frame • waiting";
+        return paused ? pauseReason :
+                motion.mode+"  •  "+(lastFrame==0 ? "Starting camera" : Math.round(fps)+" fps • "+age+" ms");
     }
 
     static void channel(Context ctx) {
@@ -90,7 +96,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
             end("Unlock phone and check camera and accessibility access.");
             return;
         }
-        motion=new Motion(prefs.mode(),prefs.cal(rotation));
+        motion=new Motion(prefs.mode(),prefs.cal(rotation),prefs.gesturePause());
         Set<String> allowed=prefs.selected();
         String home=Prefs.launcher(this);
         if (Guard.selectable(home)) allowed.add(home);
@@ -102,14 +108,15 @@ public final class TrackingService extends LifecycleService implements Vision.Li
         screen=new ForegroundGuard();
         ContextCompat.registerReceiver(this,screen,new IntentFilter(Intent.ACTION_SCREEN_OFF),
                 ContextCompat.RECEIVER_NOT_EXPORTED);
-        access.attach(this,allowed,voiceEnabled,motion.mode==Motion.Mode.EYES);
+        access.attach(this,allowed,voiceEnabled,motion.mode!=Motion.Mode.HAND);
         startCamera();
         ui.postDelayed(check,350);
     }
 
     private void startCamera() {
         motion.reset();
-        delayed=false; lastFrame=0; fps=0; began=lastSeen=switched=now();
+        delayed=false; cameraState=null; lastFrame=0; fps=0; switched=now(); statsAt=0;
+        stats=""; hintUntil=0; center=null;
         vision=new Vision(this,motion.mode,prefs.saver(),this);
         vision.start(this,null,rotation);
         access.render(null,"AURA  •  Starting",false);
@@ -117,19 +124,21 @@ public final class TrackingService extends LifecycleService implements Vision.Li
 
     private void stopCamera() {
         if (vision!=null) vision.close();
-        vision=null;
+        vision=null; center=null;
         cancelVoice();
         if (motion!=null) motion.reset();
     }
 
-    void togglePause() {
+    void togglePause() { togglePause("Paused • camera off"); }
+
+    private void togglePause(String reason) {
         if (ending || live!=this) return;
         if (!access.unlocked()) { end("Phone locked"); return; }
         paused=!paused;
         if (paused) {
-            pauseAt=now();
+            pauseReason=reason; pauseAt=now();
             stopCamera();
-            access.render(null,"Paused  •  Camera off",true);
+            access.render(null,pauseReason,true);
         } else {
             startCamera();
         }
@@ -162,47 +171,109 @@ public final class TrackingService extends LifecycleService implements Vision.Li
     void windowChanged() {
         if (ending || motion==null) return;
         switched=now();
-        hintUntil=0;
+        hintUntil=0; center=null;
         motion.reset();
         cancelVoice();
     }
 
-    private void hint(String s) {
-        hint=s; hintUntil=now()+1200;
+    void hint(String s) {
+        hint=s; hintUntil=now()+720;
+    }
+
+    // Keep the foreground service and camera binding when the display rotates.
+    // Eye input stays blocked until the new orientation has a calibration.
+    private boolean alignDisplay() {
+        int next=Prefs.rotation(this);
+        if (next==rotation) return !needsRotation;
+        rotation=next;
+        if (vision!=null) vision.rotate(next);
+        windowChanged();
+        switched=now()+200;
+        Calibration c=motion.mode==Motion.Mode.HAND ? null : prefs.cal(next);
+        needsRotation=motion.mode!=Motion.Mode.HAND && c==null;
+        if (!needsRotation) motion=new Motion(motion.mode,c,prefs.gesturePause());
+        access.render(null,needsRotation ? "Rotate back or recalibrate" : "Adjusting to rotation",false);
+        return false;
+    }
+
+    void recenter() {
+        if (!active() || needsRotation || motion.cal==null || center!=null) return;
+        motion.reset();
+        cancelVoice();
+        center=new Calibration.Center();
+        centeredAt=now();
+        hintUntil=0;
+    }
+
+    @Override public void waiting(String message) {
+        if (!active()) return;
+        cameraState=message;
+        center=null;
+        motion.reset();
+        access.render(null,message,false);
     }
 
     @Override public void delayed() {
         if (!active()) return;
+        cameraState=null;
         motion.reset();
         delayed=true;
         lastFrame=now();
-        access.render(null,"Slow frame  •  Input off",false);
+        access.render(null,"Slow frame • waiting",false);
     }
 
     @Override public void sample(long time, Signals.Hand hand, Signals.Eyes eyes) {
-        if (!active() || time<switched) return;
+        if (!active() || time<switched || !alignDisplay()) return;
         if (!access.unlocked()) { end("Phone locked"); return; }
-        if (Prefs.rotation(this)!=rotation) { end("Screen rotated. Restart in the new orientation."); return; }
+        cameraState=null;
         delayed=false;
         if (lastFrame!=0 && time>lastFrame) {
             float instant=1000f/(time-lastFrame);
-            fps=fps==0 ? instant : .85f*fps+.15f*instant;
+            fps=fps==0 ? instant : .8f*fps+.2f*instant;
         }
+        age=(int)Math.max(0,now()-time);
         lastFrame=time;
-        Motion.Output out=motion.update(time,hand,eyes);
-        if (out.visible) lastSeen=time;
-        if (out.action==Motion.Action.PAUSE) { togglePause(); return; }
-        boolean open=access.canAct();
+        if (time>=statsAt) {
+            statsAt=time+850;
+            stats=fps>0 ? " · "+Math.round(fps)+" fps · "+age+" ms" : "";
+        }
+        if (center!=null) {
+            if (center.add(eyes,time)) {
+                Calibration c=center.apply(motion.cal);
+                if (c!=null) {
+                    prefs.save(rotation,c);
+                    motion=new Motion(motion.mode,c,prefs.gesturePause());
+                }
+                center=null;
+                hint(c==null ? "Too much drift • recalibrate" : "Centered");
+            } else if (now()-centeredAt>8500) {
+                center=null;
+                hint("Center timed out");
+            }
+            // A calibration target can never be dispatched as a tap.
+            access.render(center==null ? null :
+                    new Motion.Output(.5f,.5f,center.count/12f,true,false,"Center",Motion.Action.NONE),
+                    center==null ? hint : "Look at the center dot",false);
+            return;
+        }
+        deliver(motion.update(time,hand,eyes));
+    }
+
+    void deliver(Motion.Output out) {
+        if (!active() || needsRotation || center!=null) return;
+        if (out.action==Motion.Action.PAUSE) { togglePause("Gesture pause • camera off"); return; }
+        boolean open=access.windowReady();
         String message=voice!=null ? "Listening for one command" :
-                (now()<hintUntil ? hint : (open ? out.label : "Idle  •  Open Home or chosen app"));
+                (now()<hintUntil ? hint : (open ? out.label+stats : access.idleReason()));
         access.render(open && voice==null ? out : null,message,false);
         if (voice==null && open && out.action!=Motion.Action.NONE) {
-            hint(access.perform(out.action) ? out.action.name() : "Action skipped");
+            if (!access.perform(out.action)) hint("Busy • repeat gesture");
+            else if (active() && center==null) hint(out.action.name().replace('_',' '));
         }
     }
 
     void listen() {
-        if (!active() || !voiceEnabled || voice!=null) return;
+        if (!active() || !voiceEnabled || voice!=null || center!=null) return;
         voiceAt=now();
         motion.reset();
         voice=new Voice();
@@ -228,20 +299,11 @@ public final class TrackingService extends LifecycleService implements Vision.Li
             if (ending || live!=TrackingService.this) return;
             long t=now();
             if (access!=AuraAccessibility.get() || !access.unlocked()) { end("Screen locked or access lost"); return; }
-            if (Prefs.rotation(TrackingService.this)!=rotation) { end("Screen rotated. Restart control."); return; }
+            if (!paused) alignDisplay();
             if (paused) {
                 if (t-pauseAt>120000) { end("Paused session ended"); return; }
             } else {
                 if (voice!=null && t-voiceAt>8500) { cancelVoice(); hint("Voice timed out"); motion.reset(); }
-                if ((lastFrame==0 && t-began>25000) || (lastFrame!=0 && t-lastFrame>6000)) {
-                    end("Lost front camera. Close other camera apps and retry.");
-                    return;
-                }
-                if (lastFrame!=0 && t-lastFrame>650) {
-                    motion.reset();
-                    access.render(null,"Waiting for camera",false);
-                }
-                if (t-lastSeen>60000) { togglePause(); }
             }
             ui.postDelayed(this,350);
         }
@@ -251,7 +313,9 @@ public final class TrackingService extends LifecycleService implements Vision.Li
         @Override public void onReceive(Context context,Intent intent) { end("Screen off"); }
     }
 
-    @Override public void failed(String message) { end(message); }
+    @Override public void failed(String message) {
+        if (active()) togglePause(message);
+    }
     void end(String message) {
         if (ending) return;
         ending=true;

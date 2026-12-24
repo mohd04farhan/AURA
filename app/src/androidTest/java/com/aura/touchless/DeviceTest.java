@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.SystemClock;
 import android.os.ResultReceiver;
 import android.os.Bundle;
@@ -40,7 +41,7 @@ public class DeviceTest {
             activity.onActivity(a -> {
                 assertNull(TrackingService.live);
                 assertNotNull(a.findViewById(android.R.id.content));
-                assertEquals("com.aura.touchless.v2",a.getPackageName());
+                assertEquals("com.aura.touchless.v21",a.getPackageName());
             });
         }
     }
@@ -67,6 +68,79 @@ public class DeviceTest {
             try { assertTrue(face.detectForVideo(image,100).faceLandmarks().isEmpty()); }
             finally { face.close(); }
         } finally { image.close(); }
+    }
+
+    private Bitmap photo(String name) throws Exception {
+        var assets=InstrumentationRegistry.getInstrumentation().getContext().getAssets();
+        try (var in=assets.open(name+".jpg")) {
+            Bitmap bitmap=BitmapFactory.decodeStream(in);
+            assertNotNull(bitmap);
+            return bitmap;
+        }
+    }
+
+    @Test public void knownImagesExercisePoseAndIrisGeometry() throws Exception {
+        var hand=HandLandmarker.createFromOptions(app,HandLandmarker.HandLandmarkerOptions.builder()
+                .setBaseOptions(BaseOptions.builder().setModelAssetPath("hand_landmarker.task").build())
+                .setNumHands(1).setRunningMode(RunningMode.IMAGE).build());
+        try {
+            String[] names={"pointing_up","victory","fist"};
+            Signals.Pose[] poses={Signals.Pose.POINT,Signals.Pose.TWO,Signals.Pose.FIST};
+            for (int i=0;i<names.length;i++) {
+                Bitmap b=photo(names[i]);
+                float aspect=(float)b.getHeight()/b.getWidth();
+                var image=new BitmapImageBuilder(b).build();
+                try {
+                    var detections=hand.detect(image).landmarks();
+                    assertFalse(names[i],detections.isEmpty());
+                    var result=Signals.hand(Vision.coords(detections.get(0),aspect),aspect);
+                    assertNotNull(result);
+                    android.util.Log.i("AuraDeviceTest",names[i]+" -> "+result.pose);
+                    assertEquals(names[i],poses[i],result.pose);
+                } finally { image.close(); }
+            }
+        } finally { hand.close(); }
+        var face=FaceLandmarker.createFromOptions(app,FaceLandmarker.FaceLandmarkerOptions.builder()
+                .setBaseOptions(BaseOptions.builder().setModelAssetPath("face_landmarker.task").build())
+                .setNumFaces(1).setRunningMode(RunningMode.IMAGE).build());
+        Bitmap b=photo("portrait");
+        float aspect=(float)b.getHeight()/b.getWidth();
+        var image=new BitmapImageBuilder(b).build();
+        try {
+            var detections=face.detect(image).faceLandmarks();
+            assertFalse(detections.isEmpty());
+            Signals.Eyes eyes=Signals.eyes(Vision.coords(detections.get(0),aspect));
+            assertNotNull(eyes);
+            assertTrue(eyes.usable());
+            android.util.Log.i("AuraDeviceTest","Portrait iris coordinates and eyelid ratios valid");
+        } finally { image.close(); face.close(); }
+    }
+
+    // Replay timed measurement sequences through the same recognizer used for live input.
+    private void replay(Motion.Action expected) {
+        Motion engine=new Motion(Motion.Mode.HAND,null);
+        Signals.Hand point=new Signals.Hand(.5f,.5f,.8f,Signals.Pose.POINT);
+        for (int i=0;i<500;i+=100) engine.update(i,point,null);
+        Motion.Output out;
+        if (expected==Motion.Action.TAP) {
+            var closed=new Signals.Hand(.5f,.5f,.18f,Signals.Pose.POINT);
+            engine.update(500,closed,null);
+            out=engine.update(595,closed,null);
+        } else if (expected==Motion.Action.HOME) {
+            var fist=new Signals.Hand(.5f,.5f,.6f,Signals.Pose.FIST);
+            for (int i=500;i<1390;i+=100) engine.update(i,fist,null);
+            out=engine.update(1400,fist,null);
+        } else {
+            engine.update(500,new Signals.Hand(.5f,.5f,.65f,Signals.Pose.TWO,.3f),null);
+            out=engine.update(650,new Signals.Hand(expected==Motion.Action.BACK ? .33f : .5f,
+                    expected==Motion.Action.DOWN ? .40f : .5f,.65f,Signals.Pose.TWO,
+                    expected==Motion.Action.ZOOM_IN ? .8f : .3f),null);
+        }
+        assertEquals(expected,out.action);
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            assertTrue(AuraAccessibility.get().canAct());
+            TrackingService.live.deliver(out);
+        });
     }
 
     private void awaitUi(BooleanSupplier condition) {
@@ -98,6 +172,8 @@ public class DeviceTest {
             awaitUi(() -> TrackingService.live!=null && TrackingService.live.sawCameraFrame());
             activity.onActivity(a -> {
                 android.util.Log.i("AuraDeviceTest",TrackingService.live.summary());
+                AuraAccessibility.get().onInterrupt();
+                assertTrue(TrackingService.live.active());
                 assertFalse(AuraAccessibility.get().canAct()); // Dashboard is never an injection target.
                 TrackingService.live.togglePause();
                 assertFalse(TrackingService.live.active());
@@ -108,36 +184,40 @@ public class DeviceTest {
             // This test runs only on the disposable CI emulator. The second APK's
             // window must acknowledge the gestures at the expected coordinates.
             AtomicInteger taps=new AtomicInteger(), scrolls=new AtomicInteger(), spreads=new AtomicInteger();
+            AtomicInteger returned=new AtomicInteger();
             ResultReceiver receiver=new ResultReceiver(null) {
                 @Override protected void onReceiveResult(int code,Bundle data) {
                     if (code==1) taps.incrementAndGet();
                     if (code==2) scrolls.incrementAndGet();
                     if (code==3) spreads.incrementAndGet();
+                    if (code==4) returned.incrementAndGet();
                 }
             };
             Intent probe=new Intent().setClassName(target,TestSurface.class.getName())
-                    .putExtra("report",receiver).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    .putExtra("report",receiver);
             activity.onActivity(a -> a.startActivity(probe));
             awaitUi(() -> AuraAccessibility.get().canAct());
-            instrumentation.runOnMainSync(() -> {
-                AuraAccessibility service=AuraAccessibility.get();
-                service.render(new Motion.Output(.5f,.5f,0,true,true,"Pinch",Motion.Action.TAP),
-                        "Test target",false);
-                assertTrue(service.perform(Motion.Action.TAP));
-            });
+            replay(Motion.Action.TAP);
             awaitUi(() -> taps.get()==1);
             SystemClock.sleep(650);
-            instrumentation.runOnMainSync(() -> assertTrue(AuraAccessibility.get().perform(Motion.Action.ZOOM_IN)));
+            replay(Motion.Action.ZOOM_IN);
             awaitUi(() -> spreads.get()==1);
             SystemClock.sleep(650);
-            instrumentation.runOnMainSync(() -> assertTrue(AuraAccessibility.get().perform(Motion.Action.DOWN)));
+            replay(Motion.Action.DOWN);
             awaitUi(() -> scrolls.get()==1);
-            android.util.Log.i("AuraDeviceTest","Received tap, zoom and scroll in the test window");
-            awaitUi(() -> !AuraAccessibility.get().canAct());
-            instrumentation.runOnMainSync(() -> {
-                assertFalse(AuraAccessibility.get().perform(Motion.Action.TAP));
-                TrackingService.live.end("Stopped in emulator");
-            });
+            android.util.Log.i("AuraDeviceTest","Test app received tap, zoom and scroll");
+            SystemClock.sleep(650);
+            replay(Motion.Action.BACK);
+            awaitUi(() -> returned.get()==1 && !AuraAccessibility.get().canAct());
+            android.util.Log.i("AuraDeviceTest","Back returned to dashboard and input blocked");
+            instrumentation.runOnMainSync(() -> assertFalse(AuraAccessibility.get().perform(Motion.Action.TAP)));
+            SystemClock.sleep(650);
+            activity.onActivity(a -> a.startActivity(probe));
+            awaitUi(() -> AuraAccessibility.get().canAct());
+            replay(Motion.Action.HOME);
+            awaitUi(() -> AuraAccessibility.get().atHome());
+            android.util.Log.i("AuraDeviceTest","Home reached the launcher");
+            instrumentation.runOnMainSync(() -> TrackingService.live.end("Stopped in emulator"));
             assertEquals(1,taps.get());
             awaitUi(() -> TrackingService.live==null);
         } finally {

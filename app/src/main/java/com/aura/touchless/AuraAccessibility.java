@@ -34,8 +34,11 @@ public final class AuraAccessibility extends AccessibilityService {
     private TextView status;
     private Button pause, mic;
     private final ArrayList<Button> shortcuts=new ArrayList<>();
-    private String foreground;
-    private long changed, dispatched;
+    private Guard.Focus focus;
+    private long dispatched;
+    private int requestId;
+    private long pendingUntil;
+    private final ArrayList<Button> navigation=new ArrayList<>();
     private Set<String> allowed;
     private boolean atTop=true;
 
@@ -47,8 +50,10 @@ public final class AuraAccessibility extends AccessibilityService {
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
         if (session==null || event.getEventType()!=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
         CharSequence pkg=event.getPackageName();
-        foreground=pkg==null ? null : pkg.toString();
-        changed=SystemClock.elapsedRealtime();
+        if (!focus.update(pkg==null ? null : pkg.toString(),event.getWindowId(),
+                SystemClock.elapsedRealtime(),allowed)) return;
+        requestId++;
+        pendingUntil=0;
         pointer.setCursor(null);
         session.windowChanged();
     }
@@ -58,14 +63,26 @@ public final class AuraAccessibility extends AccessibilityService {
                 && !getSystemService(KeyguardManager.class).isKeyguardLocked();
     }
 
-    boolean canAct() {
-        return session!=null && SystemClock.elapsedRealtime()-changed>600
-                && Guard.allowed(foreground,allowed,!unlocked());
+    boolean windowReady() {
+        return session!=null && focus.ready(SystemClock.elapsedRealtime());
     }
+
+    String idleReason() {
+        if (focus.changing()) return "Switching apps";
+        if (focus.dashboard(getPackageName())) return "Open Home to start";
+        return "Idle • open Home or a chosen app";
+    }
+
+    boolean atHome() {
+        String home=Prefs.launcher(this);
+        return home!=null && windowReady() && focus.dashboard(home);
+    }
+
+    boolean canAct() { return windowReady() && unlocked(); }
 
     private WindowManager.LayoutParams params(int width, int height, boolean touchable) {
         int flags=WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED;
         if (!touchable) flags|=WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         var p=new WindowManager.LayoutParams(width,height,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,flags,PixelFormat.TRANSLUCENT);
@@ -73,10 +90,12 @@ public final class AuraAccessibility extends AccessibilityService {
         return p;
     }
 
-    void attach(TrackingService service, Set<String> apps, boolean voice, boolean eyeOnly) {
+    void attach(TrackingService service, Set<String> apps, boolean voice, boolean gaze) {
         if (session!=null) throw new IllegalStateException("Session already open");
         session=service;
-        foreground=null;
+        focus=new Guard.Focus();
+        focus.update(getPackageName(),-1,SystemClock.elapsedRealtime(),apps);
+        dispatched=0; pendingUntil=0;
         allowed=apps;
         windows=getSystemService(WindowManager.class);
         pointer=new Pointer(this);
@@ -101,18 +120,22 @@ public final class AuraAccessibility extends AccessibilityService {
         }
         part(buttons,button(this,"Stop",RED,v -> service.end("Tracking stopped")),1.4f,3);
         add(control,buttons,3);
-        if (eyeOnly) {
-            LinearLayout nav=row(this);
-            // Eyes-only users can wink on these keys instead of raising a hand.
-            navKey(nav,"Back",Motion.Action.BACK);
-            navKey(nav,"Home",Motion.Action.HOME);
-            navKey(nav,"↑",Motion.Action.UP);
-            navKey(nav,"↓",Motion.Action.DOWN);
-            add(control,nav,3);
+        LinearLayout nav=row(this);
+        navKey(nav,"Back",Motion.Action.BACK);
+        navKey(nav,"Home",Motion.Action.HOME);
+        navKey(nav,"↑",Motion.Action.UP);
+        navKey(nav,"↓",Motion.Action.DOWN);
+        if (gaze) {
+            Button center=button(this,"Center",PANEL,v -> service.recenter());
+            center.setTextSize(13);
+            part(nav,center,1.3f,3);
+            shortcuts.add(center);
+            navigation.add(center);
         }
+        add(control,nav,3);
         for (int i=0;i<buttons.getChildCount();i++) shortcuts.add((Button)buttons.getChildAt(i));
         atTop=true;
-        var p=params(dp(this,voice || eyeOnly ? 296 : 244),-2,true);
+        var p=params(Math.min(getResources().getDisplayMetrics().widthPixels-dp(this,6),dp(this,gaze ? 336 : 294)),-2,true);
         p.gravity=Gravity.TOP|Gravity.CENTER_HORIZONTAL;
         p.y=dp(this,8);
         windows.addView(control,p);
@@ -121,9 +144,13 @@ public final class AuraAccessibility extends AccessibilityService {
     }
 
     private void navKey(LinearLayout row, String label, Motion.Action action) {
-        Button key=button(this,label,PANEL,v -> perform(action));
+        Button key=button(this,label,PANEL,v -> {
+            if (!perform(action) && session!=null) session.hint("Action unavailable");
+        });
+        key.setTextSize(14);
         key.setContentDescription(action.name());
-        part(row,key,1,row.getChildCount()==0 ? 0 : 3);
+        part(row,key,label.length()>1 ? 1.2f : .8f,row.getChildCount()==0 ? 0 : 3);
+        navigation.add(key);
         shortcuts.add(key);
     }
 
@@ -153,11 +180,16 @@ public final class AuraAccessibility extends AccessibilityService {
         String next=paused ? "Resume" : "Pause";
         if (!next.contentEquals(pause.getText())) pause.setText(next);
         if (mic!=null) mic.setEnabled(!paused);
+        boolean enabled=!paused && windowReady();
+        for (Button b:navigation) if (b.isEnabled()!=enabled) {
+            b.setEnabled(enabled);
+            b.setAlpha(enabled ? 1f : .45f);
+        }
     }
 
     boolean perform(Motion.Action action) {
         long now=SystemClock.elapsedRealtime();
-        if (!canAct() || !session.active() || now-dispatched<450 || !pointer.isAttachedToWindow()
+        if (!canAct() || !session.active() || now-dispatched<365 || now<pendingUntil || !pointer.isAttachedToWindow()
                 || pointer.getHeight()<=2 || pointer.getWidth()<=2) return false;
         if (action!=Motion.Action.TAP) dispatched=now;
         switch (action) {
@@ -203,20 +235,37 @@ public final class AuraAccessibility extends AccessibilityService {
                     finger.lineTo(x+side*(spread ? far : near),y);
                     zoom.addStroke(new GestureDescription.StrokeDescription(finger,0,350));
                 }
-                return dispatchGesture(zoom.build(),null,null);
+                return sendGesture(zoom.build());
             }
             boolean down=action==Motion.Action.DOWN;
             path.moveTo(x,down ? bottom : top);
             path.lineTo(x,down ? top : bottom);
         }
-        GestureDescription.StrokeDescription stroke=new GestureDescription.StrokeDescription(path,0,tap ? 65 : 320);
-        return dispatchGesture(new GestureDescription.Builder().addStroke(stroke).build(),null,null);
+        GestureDescription.StrokeDescription stroke=new GestureDescription.StrokeDescription(path,0,tap ? 55 : 245);
+        return sendGesture(new GestureDescription.Builder().addStroke(stroke).build());
+    }
+
+    private boolean sendGesture(GestureDescription gesture) {
+        int id=++requestId;
+        pendingUntil=SystemClock.elapsedRealtime()+900;
+        boolean sent=dispatchGesture(gesture,new GestureResultCallback() {
+            @Override public void onCompleted(GestureDescription description) {
+                if (requestId==id) pendingUntil=0;
+            }
+            @Override public void onCancelled(GestureDescription description) {
+                if (requestId!=id || session==null) return;
+                pendingUntil=0;
+                if (session.active()) session.hint("Cancelled • try again");
+            }
+        },null);
+        if (!sent) pendingUntil=0;
+        return sent;
     }
 
     void detach(TrackingService source) {
         if (session!=source) return;
         session=null;
-        foreground=null;
+        focus=null; requestId++; navigation.clear();
         allowed=null;
         shortcuts.clear();
         remove(control);
@@ -231,7 +280,11 @@ public final class AuraAccessibility extends AccessibilityService {
     }
 
     @Override public void onInterrupt() {
-        if (session!=null) session.end("Accessibility interrupted");
+        // An interruption cancels feedback. Only unbind or destroy means access was lost.
+        if (session!=null) {
+            pointer.setCursor(null);
+            session.windowChanged();
+        }
     }
     private void disconnect() {
         if (get()==this) current.clear();

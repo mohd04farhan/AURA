@@ -4,8 +4,6 @@ import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
@@ -30,9 +28,10 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
     private Board board;
     private TextView status, detail;
     private int rotation, hits, taps;
-    private long feedbackAt, lastFrame;
+    private long feedbackAt, lastFrame, displayAt;
+    private float fps;
+    private android.widget.Button retry;
     private String feedback;
-    private final Handler handler=new Handler(Looper.getMainLooper());
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -42,7 +41,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
         mode=calibrate ? Motion.Mode.EYES : prefs.mode();
         Calibration cal=prefs.cal(rotation);
         if (calibrate || (mode!=Motion.Mode.HAND && cal==null)) fit=new Calibration.Fit();
-        else motion=new Motion(mode,cal);
+        else motion=new Motion(mode,cal,prefs.gesturePause());
         FrameLayout outer=new FrameLayout(this);
         outer.setBackgroundColor(BG);
         safeInsets(outer);
@@ -70,6 +69,11 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
         var exitParams=new FrameLayout.LayoutParams(-2,-2,Gravity.END|Gravity.BOTTOM);
         exitParams.setMargins(gap,gap,gap,gap);
         content.addView(exit,exitParams);
+        retry=button(this,"Retry",MINT,v -> recreate());
+        retry.setVisibility(View.GONE);
+        var retryParams=new FrameLayout.LayoutParams(-2,-2,Gravity.START|Gravity.BOTTOM);
+        retryParams.setMargins(gap,gap,gap,gap);
+        content.addView(retry,retryParams);
         setContentView(outer);
     }
 
@@ -81,35 +85,31 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
         if (motion!=null) motion.reset();
         vision=new Vision(this,mode,prefs.saver(),this);
         vision.start(this,camera,rotation);
-        lastFrame=SystemClock.elapsedRealtime();
-        handler.postDelayed(watch,600);
+        lastFrame=0;
     }
 
-    private final Runnable watch=new Runnable() {
-        @Override public void run() {
-            if (vision==null) return;
-            long age=SystemClock.elapsedRealtime()-lastFrame;
-            if (age>15000) { failed("No frames. Check front camera availability."); return; }
-            if (age>750) {
-                board.setCursor(null);
-                if (motion!=null) motion.reset();
-            }
-            handler.postDelayed(this,600);
-        }
-    };
+    @Override public void waiting(String message) {
+        board.setCursor(null);
+        if (motion!=null) motion.reset();
+        detail.setText(message);
+    }
 
     @Override public void sample(long time, Signals.Hand hand, Signals.Eyes eyes) {
         if (vision==null || isFinishing()) return;
+        if (lastFrame>0 && time>lastFrame) {
+            float instant=1000f/(time-lastFrame);
+            fps=fps==0 ? instant : .8f*fps+.2f*instant;
+        }
         lastFrame=time;
         if (rotation!=Prefs.rotation(this)) {
-            failed("Rotation changed. Reopen in the new orientation.");
+            recreate();
             return;
         }
         if (fit!=null) {
             if (fit.add(eyes,time)) {
                 Calibration cal=fit.result();
                 if (cal==null) {
-                    failed("Directions too close. Retry in better light, keeping your head still.");
+                    failed(fit.problem);
                 } else {
                     prefs.save(rotation,cal);
                     Toast.makeText(this,"Calibration saved. Try Practice.",Toast.LENGTH_LONG).show();
@@ -117,9 +117,11 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
                 }
                 return;
             }
-            status.setText(getString(R.string.calibration_step,fit.step+1));
-            detail.setText(eyes==null || !eyes.usable() ? "Face the camera with both eyes open." :
-                    "Keep your head still. Follow the mint dot.");
+            String title=getString(R.string.calibration_step,fit.step+1);
+            if (!title.contentEquals(status.getText())) status.setText(title);
+            String help=eyes==null || !eyes.usable() ? "Face the camera with both eyes open." :
+                    (fit.step==5 ? "Look back at center to check drift." : "Head still. Follow the mint dot.");
+            if (!help.contentEquals(detail.getText())) detail.setText(help);
             // Keep instruction text away from the upper target.
             var panel=(LinearLayout)status.getParent();
             var lp=(FrameLayout.LayoutParams)panel.getLayoutParams();
@@ -144,9 +146,14 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
                 feedback=hit ? "Target hit" : "Tap registered";
             }
         }
-        status.setText(getString(R.string.score,hits,taps));
-        detail.setText(time-feedbackAt<950 && feedback!=null ? feedback :
-                out.label+"  ·  Aim for the mint circle");
+        if (time>=displayAt || out.action!=Motion.Action.NONE) {
+            displayAt=time+650;
+            status.setText(getString(R.string.score,hits,taps,Math.round(fps),
+                    Math.max(0,SystemClock.elapsedRealtime()-time)));
+        }
+        String guide=time-feedbackAt<800 && feedback!=null ? feedback :
+                out.label+"  ·  Aim for the mint circle";
+        if (!guide.contentEquals(detail.getText())) detail.setText(guide);
     }
 
     @Override public void delayed() {
@@ -161,10 +168,11 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
         board.setCursor(null);
         status.setText(R.string.try_again);
         detail.setText(s);
+        retry.setVisibility(View.VISIBLE);
     }
 
     private void release() {
-        handler.removeCallbacksAndMessages(null);
+
         if (vision!=null) vision.close();
         vision=null;
     }
@@ -178,7 +186,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
         final float[][] positions={{.5f,.5f},{.25f,.39f},{.73f,.6f},{.25f,.71f},{.76f,.36f}};
         Board() { super(PracticeActivity.this); }
         float[] target() {
-            return fit==null ? positions[hits%positions.length] : Calibration.TARGETS[Math.min(fit.step,4)];
+            return fit==null ? positions[hits%positions.length] : Calibration.TARGETS[Math.min(fit.step,Calibration.TARGETS.length-1)];
         }
         boolean hit() {
             var point=target();

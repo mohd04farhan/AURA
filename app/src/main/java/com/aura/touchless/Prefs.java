@@ -22,6 +22,7 @@ final class Prefs {
     }
 
     boolean saver() { return data.getBoolean("saver",false); }
+    boolean gesturePause() { return data.getBoolean("gesturePause",false); }
     boolean voice() { return data.getBoolean("voice",false); }
     Calibration cal(int rotation) { return Calibration.decode(data.getString("eyes"+rotation,null)); }
     void save(int rotation, Calibration c) { data.edit().putString("eyes"+rotation,c.encode()).apply(); }

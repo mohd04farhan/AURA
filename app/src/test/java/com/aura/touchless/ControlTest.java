@@ -94,13 +94,13 @@ public final class ControlTest {
     }
     @Test public void intentionalHoldOnly() {
         for (var pose:new Signals.Pose[]{FIST,PALM}) {
-            Motion m=warm(HAND);
+            Motion m=new Motion(HAND,null,true);
             int events=0;
             for (int t=600;t<3500;t+=100) {
                 var result=m.update(t,pose(pose,.8f),null);
                 if (result.action!=NONE) {
                     eq(result.action,pose==FIST ? HOME : PAUSE);
-                    check(t-600>=(pose==FIST ? 1300 : 1100));
+                    check(t-600>=(pose==FIST ? 850 : 2200));
                     events++;
                 }
             }
@@ -109,7 +109,7 @@ public final class ControlTest {
     }
     @Test public void calibratedAxesAndRoundTrip() {
         var fit=new Calibration.Fit();
-        for (long t=0;t<20000 && fit.step<5;t+=75) {
+        for (long t=0;t<20000 && fit.step<Calibration.TARGETS.length;t+=75) {
             var target=Calibration.TARGETS[fit.step];
             float u=target[0]-.5f, v=target[1]-.5f;
             fit.add(gaze(-.15f*u+.02f*v,.01f*u+.1f*v),t);
@@ -140,9 +140,10 @@ public final class ControlTest {
         eq(m.update(2700,null,CENTER).action,NONE);
     }
     @Test public void bothEyesClosedPauses() {
-        var m=warm(EYES);
-        for (int t=600;t<2600;t+=100) eq(m.update(t,null,SHUT).action,NONE);
-        eq(m.update(2600,null,SHUT).action,PAUSE);
+        var m=new Motion(EYES,CAL,true);
+        m.update(400,null,CENTER);
+        for (int t=600;t<2800;t+=100) eq(m.update(t,null,SHUT).action,NONE);
+        eq(m.update(2800,null,SHUT).action,PAUSE);
     }
     @Test public void hybridRequiresEyesAndFreshHand() {
         var m=warm(HYBRID);
@@ -197,5 +198,127 @@ public final class ControlTest {
         var e=Signals.eyes(p);
         check(e.usable() && Math.abs(e.x-.1f)<.001 && Math.abs(e.right-.3f)<.001);
         check(Signals.eyes(new float[900])==null);
+    }
+    @Test public void palmAndBlinkNeverPauseByDefault() {
+        Motion hand=warm(HAND), eyes=warm(EYES);
+        for (int t=600;t<70000;t+=100) {
+            eq(hand.update(t,pose(PALM,.9f),null).action,NONE);
+            eq(eyes.update(t,null,SHUT).action,NONE);
+        }
+    }
+    @Test public void gestureNotConsumedDuringStartup() {
+        Motion m=new Motion(HAND,null);
+        m.update(0,pose(TWO,.7f),null);
+        var moved=new Signals.Hand(.5f,.42f,.7f,TWO);
+        eq(m.update(120,moved,null).action,NONE);
+        eq(m.update(230,moved,null).action,DOWN);
+        eq(m.update(320,moved,null).action,NONE);
+    }
+    @Test public void shorterSwipeWithOneUnclearFrame() {
+        Motion m=warm(HAND);
+        m.update(600,pose(TWO,.3f),null);
+        m.update(650,pose(OTHER,.32f),null);
+        eq(m.update(720,new Signals.Hand(.37f,.52f,.3f,TWO),null).action,BACK);
+    }
+    @Test public void slightHandShakeDoesNotScroll() {
+        Motion m=warm(HAND);
+        for (int t=600;t<1800;t+=60) {
+            var sample=new Signals.Hand(.5f,.5f+(t%120==0 ? .014f : -.012f),.3f,TWO);
+            eq(m.update(t,sample,null).action,NONE);
+        }
+    }
+    @Test public void repeatedWindowEventDoesNotStarveGestures() {
+        Guard.Focus focus=new Guard.Focus();
+        var apps=Set.of("simple.reader");
+        check(focus.update("simple.reader",10,100,apps));
+        for (int t=150;t<1500;t+=50) {
+            check(!focus.update("simple.reader",10,t,apps));
+            if (t>=350) check(focus.ready(t));
+        }
+        check(focus.update("simple.reader",11,1510,apps));
+        check(!focus.ready(1560));
+        check(focus.update("com.android.systemui",12,1800,apps));
+        check(!focus.ready(5000));
+    }
+    @Test public void noAutoShutdownWhileFramesFlow() {
+        StreamWatch watch=new StreamWatch();
+        watch.begin(0);
+        for (int t=100;t<600000;t+=100) {
+            watch.frame(t);
+            eq(watch.check(t),StreamWatch.Decision.OK);
+        }
+    }
+    @Test public void stallClearsInputAndRetries() {
+        StreamWatch watch=new StreamWatch();
+        watch.begin(0); watch.frame(50);
+        eq(watch.check(800),StreamWatch.Decision.CLEAR);
+        eq(watch.check(5100),StreamWatch.Decision.CLEAR);
+        eq(watch.check(5800),StreamWatch.Decision.RETRY);
+        for (int t=6000;t<13000;t+=100) watch.frame(t);
+        eq(watch.attempts(),0);
+        eq(watch.check(13000),StreamWatch.Decision.OK);
+    }
+    @Test public void retriesAreBounded() {
+        StreamWatch watch=new StreamWatch();
+        watch.begin(0);
+        int[] backoff={700,1700,3500};
+        int t=10;
+        for (int wait:backoff) {
+            watch.fail(t);
+            eq(watch.check(t+wait-1),StreamWatch.Decision.CLEAR);
+            eq(watch.check(t+wait),StreamWatch.Decision.RETRY);
+            t+=wait+20;
+        }
+        watch.fail(t);
+        eq(watch.check(t),StreamWatch.Decision.PAUSE);
+    }
+    @Test public void handPointerMovesFastAndSuppressesTinyJitter() {
+        var m=warm(HAND);
+        var point=m.update(535,new Signals.Hand(.80f,.5f,.9f,POINT),null);
+        check(point.x>.83f && point.x<=.91f);
+        m.update(620,OPEN,null); m.update(720,OPEN,null); m.update(820,OPEN,null);
+        var still=m.update(865,OPEN,null);
+        var shake=m.update(910,new Signals.Hand(.5005f,.5f,.75f,POINT),null);
+        check(Math.abs(shake.x-still.x)<.001f);
+    }
+    @Test public void isolatedGazeSpikeIgnored() {
+        var m=warm(EYES);
+        var p=m.update(560,null,gaze(-.06f,.004f));
+        check(Math.abs(p.x-.5f)<.001f);
+        var next=m.update(620,null,CENTER);
+        check(Math.abs(next.x-.5f)<.001f);
+    }
+    @Test public void asymmetricCalibrationKeepsAllTargetsReachable() {
+        var fit=new Calibration.Fit();
+        var points=new Signals.Eyes[]{CENTER,gaze(.035f,0),gaze(-.075f,0),
+                gaze(0,-.03f),gaze(0,.055f),CENTER};
+        for (int t=0;t<20000 && fit.step<points.length;t+=60) fit.add(points[fit.step],t);
+        var c=fit.result();
+        check(c!=null);
+        for (int i=0;i<points.length;i++) {
+            check(Math.abs(c.x(points[i])-Calibration.TARGETS[i][0])<.002f);
+            check(Math.abs(c.y(points[i])-Calibration.TARGETS[i][1])<.002f);
+        }
+    }
+    @Test public void driftRejectedBeforeSaving() {
+        var fit=new Calibration.Fit();
+        var points=new Signals.Eyes[]{CENTER,gaze(.06f,0),gaze(-.06f,0),
+                gaze(0,-.04f),gaze(0,.04f),gaze(.06f,0)};
+        for (int t=0;t<20000 && fit.step<points.length;t+=60) fit.add(points[fit.step],t);
+        check(fit.result()==null && fit.problem.contains("Center"));
+    }
+    @Test public void manualCenterCorrectsOffset() {
+        var center=new Calibration.Center();
+        var eye=gaze(.015f,-.004f);
+        for (int t=0;t<5000;t+=60) if (center.add(eye,t)) break;
+        var cal=center.apply(CAL);
+        check(cal!=null && Math.abs(cal.x(eye)-.5f)<.001f && Math.abs(cal.y(eye)-.5f)<.001f);
+    }
+    @Test public void calibrationSurvivesOneBlink() {
+        var fit=new Calibration.Fit();
+        for (int t=0;t<1200;t+=80) fit.add(CENTER,t);
+        int before=fit.count;
+        fit.add(SHUT,1200); fit.add(CENTER,1280);
+        check(before>0 && fit.count==before+1);
     }
 }

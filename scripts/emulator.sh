@@ -2,7 +2,7 @@
 # Test-only setup on the disposable GitHub virtual device, never a personal phone.
 set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true && "$(adb -e shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
-pkg=com.aura.touchless.v2
+pkg=com.aura.touchless.v21
 apk=app/build/outputs/apk/debug/app-debug.apk
 adb -e shell getprop ro.product.cpu.abilist
 unzip -Z1 "$apk" | grep 'libmediapipe_tasks_vision_jni.so'
@@ -28,7 +28,7 @@ for i in {1..90}; do
 done
 wait "$runner"
 adb -e logcat -d -s AuraDeviceTest:I
-if ! grep -Fq 'OK (4 tests)' device-results.txt; then
+if ! grep -Fq 'OK (5 tests)' device-results.txt; then
     adb -e shell dumpsys accessibility | grep -Ei 'aura|enabledservices|boundservices' | tail -20 || true
     adb -e logcat -d | grep -Ei "CameraX|camera2cameraimpl|androidruntime|CameraDevice-|CameraService|camera capture|denied|MediaPipe|permission|camera unavailable|CameraValidator|CameraAccessException" | tail -65 || true
     exit 1

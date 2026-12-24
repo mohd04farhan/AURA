@@ -2,9 +2,27 @@ package com.aura.touchless;
 
 import java.util.Locale;
 import java.util.Set;
+import java.util.Objects;
 
 /** Unknown windows and system permission surfaces fail closed. No screen content needed. */
 final class Guard {
+    static final class Focus {
+        private String pkg;
+        private int id;
+        private long since;
+        private boolean permitted;
+
+        boolean update(String next,int window,long time,Set<String> apps) {
+            if (Objects.equals(next,pkg) && id==window) return false;
+            pkg=next; id=window; since=time;
+            permitted=allowed(pkg,apps,false);
+            return true;
+        }
+        boolean ready(long now) { return permitted && now-since>=250; }
+        boolean dashboard(String name) { return name.equals(pkg); }
+        boolean changing() { return permitted; }
+    }
+
     static boolean selectable(String pkg) {
         if (pkg==null || pkg.isEmpty() || pkg.equals("android")) return false;
         String name=pkg.toLowerCase(Locale.ROOT);

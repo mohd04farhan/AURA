@@ -108,6 +108,7 @@ final class Ui {
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
         void setCursor(Motion.Output value) {
+            if (cursor==null && value==null) return;
             cursor=value;
             if (value!=null && value.action==Motion.Action.TAP)
                 flash=android.os.SystemClock.elapsedRealtime()+220;

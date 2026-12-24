@@ -10,10 +10,15 @@ import android.view.View;
 public final class TestSurface extends Activity {
     private float downY, initialDistance;
     private boolean multi;
+    private ResultReceiver report;
+    @Override protected void onDestroy() {
+        if (isFinishing() && report!=null) report.send(4,null);
+        super.onDestroy();
+    }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        ResultReceiver report=getIntent().getParcelableExtra("report");
+        report=getIntent().getParcelableExtra("report");
         if (report==null) { finish(); return; }
         View surface=new View(this) {
             @Override public boolean onTouchEvent(MotionEvent event) {
@@ -37,7 +42,6 @@ public final class TestSurface extends Activity {
                         report.send(1,null);
                     } else if (downY-event.getY()>.20f*getHeight()) {
                         report.send(2,null);
-                        finish();
                     }
                 }
                 return true;
