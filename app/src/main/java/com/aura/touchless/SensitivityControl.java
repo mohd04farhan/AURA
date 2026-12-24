@@ -54,7 +54,8 @@ final class SensitivityControl extends LinearLayout {
     void bind(Motion.Mode current) {
         if (mode==current) return;
         mode=current;
-        help.setText(mode==Motion.Mode.HAND ? "Raise for less finger travel. Lower for fine control." :
+        help.setText(mode==Motion.Mode.HEAD ? "Tune how far the cursor moves when you turn your head." :
+                mode.manual() ? "Raise for less finger travel. Lower for fine control." :
                 "Eyes and Hybrid share this setting. Calibrate first and start at 100%.");
         display(prefs.sensitivity(mode));
     }
@@ -67,7 +68,7 @@ final class SensitivityControl extends LinearLayout {
     }
 
     private void display(int percent) {
-        String label=(mode==Motion.Mode.HAND ? "Hand" : "Eye")+" sensitivity";
+        String label=(mode==Motion.Mode.HEAD ? "Head" : mode==Motion.Mode.AIR ? "Air mouse" : mode.manual() ? "Hand" : "Eye")+" sensitivity";
         value.setText(getContext().getString(R.string.aim_gain,label,percent));
         slider.setContentDescription(label+" "+percent+" percent");
         slider.setProgress((percent-Motion.MIN_SENSITIVITY)/STEP);

@@ -532,4 +532,105 @@ public final class ControlTest {
         m.update(120*33,right,null);
         check(m.update(121*33,right,null).x>=.86f);
     }
+
+    @Test public void longGapCannotConfirmPinchOrWink() {
+        var h=warm(HAND);
+        h.update(600,CLOSE,null);
+        eq(h.update(990,CLOSE,null).action,NONE);
+        var e=warm(EYES);
+        e.update(600,null,WINK);
+        e.update(800,null,WINK);
+        eq(e.update(1170,null,CENTER).action,NONE);
+    }
+    @Test public void dwellRequiresMovementAndRelease() {
+        var h=warm(HAND);
+        h.options.dwell=true;
+        for(int t=600;t<3000;t+=100) eq(h.update(t,OPEN,null).action,NONE);
+        var p=new Signals.Hand(.7f,.5f,.8f,POINT);
+        int clicks=0;
+        for(int t=3000;t<8000;t+=100) if (h.update(t,p,null).action==TAP) clicks++;
+        eq(clicks,1);
+        for(int t=8000;t<10500;t+=100) if (h.update(t,OPEN,null).action==TAP) clicks++;
+        eq(clicks,2);
+    }
+    @Test public void missingMeasurementCancelsDwell() {
+        var m=new AimAssist();
+        m.sample(0,.5f,.5f,true,false);
+        for(int t=100;t<=1200;t+=100) eq(m.sample(t,.7f,.5f,true,false),NONE);
+        for(int t=1700;t<=4000;t+=100) eq(m.sample(t,.7f,.5f,true,false),NONE);
+    }
+    @Test public void readingHasPriorityAndRequiresFreshAim() {
+        for(int dir:new int[]{-1,1}) {
+            var m=new AimAssist();
+            m.sample(0,.5f,.5f,true,true);
+            int count=0;
+            for(int t=100;t<=3800;t+=100) {
+                var act=m.sample(t,.5f,.5f+dir*.43f,true,true);
+                if(act!=NONE) { eq(act,dir<0 ? UP : DOWN); count++; }
+            }
+            eq(count,2);
+            for(int t=3900;t<6500;t+=100) eq(m.sample(t,.5f,.5f,false,true),NONE);
+        }
+    }
+    @Test public void airMouseClutchAndReacquisitionDoNotMovePointer() {
+        var m=new Motion(AIR,null);
+        var p=m.update(0,OPEN,null);
+        var right=m.update(100,new Signals.Hand(.59f,.5f,.8f,POINT),null);
+        check(right.x>p.x);
+        m.update(200,pose(PALM,.75f),null);
+        var returned=m.update(300,OPEN,null);
+        check(Math.abs(returned.x-right.x)<.001f);
+        m.update(400,null,null);
+        check(Math.abs(m.update(500,OPEN,null).x-right.x)<.001f);
+    }
+    @Test public void headSignalIsTranslationAndScaleInvariant() {
+        float[] p=new float[956];
+        p[66]=.2f; p[526]=.8f; p[266]=.35f; p[724]=.65f;
+        p[2]=.54f; p[3]=.17f; p[145*2+1]=.05f; p[374*2+1]=.05f;
+        var a=Signals.head(p);
+        check(a!=null && a.usable());
+        for(int i=0;i<p.length;i++) p[i]=p[i]*.7f+.1f;
+        var b=Signals.head(p);
+        check(Math.abs(a.x-b.x)<.001f && Math.abs(a.y-b.y)<.001f);
+        p[2]+=.03f;
+        check(Signals.head(p).x>b.x);
+        check(Signals.head(new float[956])==null);
+    }
+    @Test public void headWinkAndNoTapOutsideBounds() {
+        var h=warm(HEAD);
+        for(int t=600;t<1200;t+=100) eq(h.update(t,null,WINK).action,NONE);
+        eq(h.update(1200,null,CENTER).action,TAP);
+        for(int t=1300;t<1900;t+=100) h.update(t,null,WINK);
+        eq(h.update(1900,null,gaze(.5f,.5f)).action,NONE);
+    }
+    @Test public void personalPinchLearnsTwoDistinctPoses() {
+        var trainer=new PinchModel.Trainer();
+        for(int t=0;t<5000 && trainer.step<2;t+=50)
+            trainer.add(trainer.step==0 ? pose(POINT,.70f) : pose(POINT,.09f),t);
+        var model=trainer.fit();
+        check(model!=null && model.close<.27f && model.release>model.close+.13f);
+        var m=warm(HAND);
+        m.options.pinch=model;
+        for(int t=600;t<1000;t+=100) eq(m.update(t,pose(POINT,.25f),null).action,NONE);
+        m.update(1000,pose(POINT,.1f),null);
+        eq(m.update(1100,pose(POINT,.1f),null).action,TAP);
+    }
+    @Test public void ambiguousTrainingRejected() {
+        var trainer=new PinchModel.Trainer();
+        for(int t=0;t<5000 && trainer.step<2;t+=50)
+            trainer.add(trainer.step==0 ? pose(POINT,.51f) : pose(POINT,.34f),t);
+        check(trainer.step==2 && trainer.fit()==null);
+    }
+    @Test public void thermalLimitsAndReconnect() {
+        check(SessionOptions.Speed.FAST.interval(0,0)==16);
+        check(SessionOptions.Speed.FAST.interval(0,3)>=100);
+        check(SessionOptions.Speed.SAVER.interval(3000,4)>=200);
+        var w=new StreamWatch();
+        w.begin(0); w.frame(100);
+        eq(w.check(3500),StreamWatch.Decision.CLEAR);
+        eq(w.check(4200),StreamWatch.Decision.RETRY);
+        eq(w.check(12200),StreamWatch.Decision.CLEAR);
+        eq(w.check(13900),StreamWatch.Decision.RETRY);
+        w.frame(14100); eq(w.check(14200),StreamWatch.Decision.OK);
+    }
 }

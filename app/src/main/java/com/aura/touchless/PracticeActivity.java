@@ -24,6 +24,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
     private Motion.Mode mode;
     private Motion motion;
     private Calibration.Fit fit;
+    private PinchModel.Trainer trainer;
     private PreviewView camera;
     private Board board;
     private TypingPad pad;
@@ -40,10 +41,12 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
         prefs=new Prefs(this);
         rotation=Prefs.rotation(this);
         boolean calibrate=getIntent().getBooleanExtra("calibrate",false);
-        mode=calibrate ? Motion.Mode.EYES : prefs.mode();
+        if (getIntent().getBooleanExtra("train",false)) trainer=new PinchModel.Trainer();
+        mode=trainer!=null ? Motion.Mode.HAND : calibrate && prefs.mode()!=Motion.Mode.HEAD ? Motion.Mode.EYES : prefs.mode();
         Calibration cal=prefs.cal(rotation);
-        if (calibrate || (mode!=Motion.Mode.HAND && cal==null)) fit=new Calibration.Fit();
+        if (calibrate || (!mode.manual() && cal==null)) fit=new Calibration.Fit();
         else motion=prefs.controller(mode,cal);
+        if (motion!=null && getIntent().getBooleanExtra("typing",false)) motion.options.reading=false;
         FrameLayout outer=new FrameLayout(this);
         outer.setBackgroundColor(BG);
         safeInsets(outer);
@@ -113,11 +116,24 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
             recreate();
             return;
         }
+        if (trainer!=null) {
+            if (trainer.add(hand,time)) {
+                var model=trainer.fit();
+                if (model==null) { failed("Pinch samples overlap. Try slower, steady poses."); return; }
+                prefs.train(model);
+                Toast.makeText(this,"Personal pinch saved",Toast.LENGTH_SHORT).show();
+                finish();
+                return;
+            }
+            status.setText(trainer.step==0 ? "1 / 2   Point with thumb apart" : "2 / 2   Pinch thumb and index");
+            detail.setText(getString(R.string.training_count,trainer.count,PinchModel.N));
+            return;
+        }
         if (fit!=null) {
             if (fit.add(eyes,time)) {
                 Calibration cal=fit.result();
                 if (cal==null) {
-                    failed(fit.problem);
+                    failed(mode==Motion.Mode.HEAD ? "Move your head gently toward each dot and return to center." : fit.problem);
                 } else {
                     prefs.save(rotation,cal);
                     Toast.makeText(this,"Calibration saved. Try Practice.",Toast.LENGTH_LONG).show();
@@ -128,7 +144,8 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
             String title=getString(R.string.calibration_step,fit.step+1);
             if (!title.contentEquals(status.getText())) status.setText(title);
             String help=eyes==null || !eyes.usable() ? "Face the camera with both eyes open." :
-                    (fit.step==5 ? "Look back at center to check drift." : "Head still. Follow the mint dot.");
+                    (mode==Motion.Mode.HEAD ? "Turn or nod toward each dot. Keep the phone still." :
+                    fit.step==5 ? "Look back at center to check drift." : "Head still. Follow the mint dot.");
             if (!help.contentEquals(detail.getText())) detail.setText(help);
             // Keep instruction text away from the upper target.
             var panel=(LinearLayout)status.getParent();
@@ -142,7 +159,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
             board.invalidate();
             return;
         }
-        metrics.add(mode==Motion.Mode.HAND ? hand!=null : eyes!=null,
+        metrics.add(mode.manual() ? hand!=null : eyes!=null,
                 (int)Math.max(0,SystemClock.elapsedRealtime()-time));
         Motion.Output out=motion.update(time,hand,eyes);
         board.setCursor(out);
@@ -203,7 +220,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
             return Math.hypot(px()-point[0]*getWidth(),py()-point[1]*getHeight())<37*density;
         }
         @Override protected void onDraw(Canvas c) {
-            if (pad!=null) { super.onDraw(c); return; }
+            if (pad!=null || trainer!=null) { super.onDraw(c); return; }
             var point=target();
             float x=point[0]*getWidth(), y=point[1]*getHeight();
             float r=(fit==null ? 37 : 22)*density;

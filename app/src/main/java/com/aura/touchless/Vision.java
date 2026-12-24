@@ -54,7 +54,10 @@ final class Vision implements AutoCloseable {
     private boolean ready, retrying;
     private int lastSize;
     private String reason="No camera frames";
-    private long previous;
+    private long previous,thermalAt;
+    private int thermal;
+    private volatile long newest;
+    private volatile int rotationId;
     private ProcessCameraProvider provider;
     private ImageAnalysis analysis;
     private Preview preview;
@@ -77,12 +80,12 @@ final class Vision implements AutoCloseable {
         WORKER.execute(() -> {
             if (closed) return;
             try {
-                if (mode!=Motion.Mode.EYES) {
+                if (!mode.wink()) {
                     hand=HandLandmarker.createFromOptions(app,HandLandmarker.HandLandmarkerOptions.builder()
                             .setBaseOptions(model("hand")).setNumHands(1)
                             .setRunningMode(RunningMode.VIDEO).build());
                 }
-                if (mode!=Motion.Mode.HAND) {
+                if (!mode.manual()) {
                     face=FaceLandmarker.createFromOptions(app,FaceLandmarker.FaceLandmarkerOptions.builder()
                             .setBaseOptions(model("face")).setNumFaces(1)
                             .setRunningMode(RunningMode.VIDEO).build());
@@ -104,6 +107,7 @@ final class Vision implements AutoCloseable {
     }
 
     void rotate(int target) {
+        rotationId++;
         rotation=target;
         if (analysis!=null) analysis.setTargetRotation(target);
         if (preview!=null) preview.setTargetRotation(target);
@@ -120,7 +124,7 @@ final class Vision implements AutoCloseable {
                 if (closed || id!=generation) return;
                 try {
                     provider=future.get();
-                    boolean small=mode==Motion.Mode.HAND || retrying;
+                    boolean small=mode.manual() || retrying;
                     boolean portrait=rotation==Surface.ROTATION_0 || rotation==Surface.ROTATION_180;
                     int w=small ? 480 : 640, h=small ? 360 : 480;
                     // The front sensor is portrait on typical phones after CameraX rotation.
@@ -203,7 +207,14 @@ final class Vision implements AutoCloseable {
         Bitmap bitmap=null;
         try {
             long time=SystemClock.elapsedRealtime();
-            if (closed || id!=generation || time-previous<speed.interval(absent<0 ? 0 : time-absent)) return;
+            if (closed || id!=generation) return;
+            int orientation=rotationId;
+            if (android.os.Build.VERSION.SDK_INT>=29 && time>=thermalAt) {
+                thermalAt=time+5000;
+                try { thermal=app.getSystemService(android.os.PowerManager.class).getCurrentThermalStatus(); }
+                catch (RuntimeException ignored) { thermal=0; }
+            }
+            if (time-previous<speed.interval(absent<0 ? 0 : time-absent,thermal)) return;
             previous=time;
             bitmap=frame.toBitmap();
             int width=bitmap.getWidth();
@@ -214,12 +225,13 @@ final class Vision implements AutoCloseable {
                 var faces=face==null ? null : face.detectForVideo(image,time).faceLandmarks();
                 Signals.Hand h=hands==null || hands.isEmpty() ? null :
                         Signals.hand(coords(hands.get(0),aspect),aspect);
-                Signals.Eyes e=faces==null || faces.isEmpty() ? null :
-                        Signals.eyes(coords(faces.get(0),aspect));
-                if (mode==Motion.Mode.HAND ? h!=null : e!=null) absent=-1;
+                float[] facePoints=faces==null || faces.isEmpty() ? null : coords(faces.get(0),aspect);
+                Signals.Eyes e=mode==Motion.Mode.HEAD ? Signals.head(facePoints) : Signals.eyes(facePoints);
+                if (mode.manual() ? h!=null : e!=null) absent=-1;
                 else if (absent<0) absent=time;
+                newest=time;
                 ui.post(() -> {
-                    if (closed || generation!=id || watchdog.reconnecting()) return;
+                    if (closed || generation!=id || orientation!=rotationId || newest!=time || watchdog.reconnecting()) return;
                     long delivered=SystemClock.elapsedRealtime();
                     watchdog.frame(delivered);
                     lastSize=width;
@@ -229,7 +241,7 @@ final class Vision implements AutoCloseable {
                 });
             } finally { image.close(); }
         } catch (RuntimeException e) {
-            ui.post(() -> recover("Frame conversion failed",id));
+            ui.post(() -> recover("Camera analysis interrupted",id));
         } catch (LinkageError error) {
             ui.post(() -> fatal("Vision library unavailable on this device"));
         } finally {

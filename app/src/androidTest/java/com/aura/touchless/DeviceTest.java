@@ -96,12 +96,39 @@ public class DeviceTest {
         }
     }
 
+    @Test public void v4ModesSettingsAndProfiles() {
+        var prefs=new Prefs(app);
+        String profile="fixture.reader";
+        String key=Prefs.assignment(profile,SessionOptions.Shortcut.LEFT);
+        try (var activity=ActivityScenario.launch(MainActivity.class)) {
+            activity.onActivity(a -> {
+                View root=a.findViewById(android.R.id.content);
+                assertTrue(find(root,"Air mouse").performClick());
+                assertEquals(Motion.Mode.AIR,prefs.mode());
+                assertTrue(find(root,"Head").performClick());
+                assertEquals(Motion.Mode.HEAD,prefs.mode());
+                assertTrue(find(root,"Calibrate head").isShown());
+                assertTrue(find(root,"Tune").performClick());
+                assertTrue(find(root,"Dwell click").performClick());
+                assertTrue(find(root,"Smart scroll").performClick());
+                assertTrue(prefs.options().dwell && prefs.options().reading);
+                prefs.data.edit().putString(key,"HOME").apply();
+                assertEquals(Motion.Action.HOME,prefs.options(profile).get(SessionOptions.Shortcut.LEFT));
+                assertEquals(Motion.Action.BACK,prefs.options("fixture.notes").get(SessionOptions.Shortcut.LEFT));
+                assertTrue(find(root,"Guide").performClick());
+                android.util.Log.i("AuraDeviceTest","Air mouse, Head, Tune, Guide and profile isolation passed");
+            });
+        } finally {
+            prefs.data.edit().remove(key).remove("dwell").remove("reading").remove("mode").apply();
+        }
+    }
+
     @Test public void dashboardOpensIdle() {
         try (var activity=ActivityScenario.launch(MainActivity.class)) {
             activity.onActivity(a -> {
                 assertNull(TrackingService.live);
                 assertNotNull(a.findViewById(android.R.id.content));
-                assertEquals("com.aura.touchless.v30",a.getPackageName());
+                assertEquals("com.aura.touchless.v40",a.getPackageName());
                 assertTrue(a.island.header.isShown());
                 assertFalse(a.island.expanded());
                 assertFalse(find(a.island,"Start phone control").isShown());
@@ -250,6 +277,10 @@ public class DeviceTest {
             Signals.Eyes eyes=Signals.eyes(Vision.coords(detections.get(0),aspect));
             assertNotNull(eyes);
             assertTrue(eyes.usable());
+            var head=Signals.head(Vision.coords(detections.get(0),aspect));
+            assertNotNull(head);
+            assertTrue(head.usable());
+            android.util.Log.i("AuraDeviceTest","Head geometry valid on portrait");
             android.util.Log.i("AuraDeviceTest","Portrait iris coordinates and eyelid ratios valid");
         } finally { image.close(); face.close(); }
     }
@@ -404,6 +435,15 @@ public class DeviceTest {
                 assertTrue(access.control.header.getText().toString().contains("Waiting"));
                 android.util.Log.i("AuraDeviceTest","Missing hand and slow frame keep a non-clickable ring");
             });
+            instrumentation.runOnMainSync(() -> {
+                var pill=AuraAccessibility.get().control;
+                useIsland(pill,"Assistant");
+                assertTrue(find(pill.panel,"Play / pause").isShown());
+                assertTrue(find(pill.panel,"Done").performClick());
+                assertTrue(pill.header.performClick());
+                android.util.Log.i("AuraDeviceTest","Media controls opened and closed without playback");
+            });
+            SystemClock.sleep(650);
             replay(Motion.Action.TAP);
             awaitUi(() -> taps.get()==1);
             SystemClock.sleep(650);

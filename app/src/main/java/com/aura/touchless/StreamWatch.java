@@ -25,7 +25,7 @@ final class StreamWatch {
     }
 
     Decision check(long now) {
-        if (!broken && ((last<0 && now-started>=25000) || (last>=0 && now-last>=4800))) fail(now);
+        if (!broken && ((last<0 && now-started>=(attempts==0 ? 25000 : 8000)) || (last>=0 && now-last>=3400))) fail(now);
         if (broken) {
             if (attempts>=3) return Decision.PAUSE;
             if (now>=next) {

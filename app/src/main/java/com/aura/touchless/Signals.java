@@ -98,4 +98,19 @@ final class Signals {
         if (!Float.isFinite(x+y+r[2]+l[2]) || Math.abs(x) > .56f || Math.abs(y) > .6f) return null;
         return new Eyes(x, y, r[2], l[2]);
     }
+
+    // Nose displacement in a roll-corrected basis anchored at outer eye corners.
+    static Eyes head(float[] p) {
+        if (p==null || p.length<956) return null;
+        float span=length(p,33,263);
+        if (!Float.isFinite(span) || span<.08f) return null;
+        float dx=p[526]-p[66], dy=p[527]-p[67];
+        float nx=p[2]-(p[66]+p[526])*.5f, ny=p[3]-(p[67]+p[527])*.5f;
+        float x=(nx*dx+ny*dy)/(span*span);
+        float y=(ny*dx-nx*dy)/(span*span)-.28f;
+        float right=length(p,159,145)/length(p,33,133);
+        float left=length(p,386,374)/length(p,362,263);
+        if (!Float.isFinite(x+y+right+left) || Math.abs(x)>.55f || Math.abs(y)>.55f) return null;
+        return new Eyes(x,y,right,left);
+    }
 }

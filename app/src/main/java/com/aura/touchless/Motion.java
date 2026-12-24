@@ -5,7 +5,11 @@ import static com.aura.touchless.Signals.Pose.*;
 
 /** One state machine per session. No timers can inject an action between frames. */
 final class Motion {
-    enum Mode { HAND, EYES, HYBRID }
+    enum Mode {
+        HAND, EYES, HYBRID, HEAD, AIR;
+        boolean manual() { return this==HAND || this==AIR; }
+        boolean wink() { return this==HEAD || this==EYES; }
+    }
     enum Action { NONE, TAP, UP, DOWN, ZOOM_IN, ZOOM_OUT, BACK, HOME, RECENTS, PAUSE, STOP }
 
     static final class Output {
@@ -25,7 +29,11 @@ final class Motion {
     private final boolean pauseGestures;
     static final int MIN_SENSITIVITY=50, MAX_SENSITIVITY=200, DEFAULT_SENSITIVITY=100;
     private float gain=1f;
+    boolean blockReading;
     SessionOptions options=new SessionOptions();
+    private final AimAssist assist=new AimAssist();
+    private float airX,airY;
+    private boolean anchored;
     private int scrollDirection;
     private long nextScroll;
     private float targetX,targetY;
@@ -50,7 +58,7 @@ final class Motion {
         this.pauseGestures=pauseGestures;
         this.mode=mode;
         this.cal=cal;
-        if (mode!=Mode.HAND && cal==null) throw new IllegalArgumentException("Calibrate eyes first");
+        if (!mode.manual() && cal==null) throw new IllegalArgumentException("Calibrate eyes first");
     }
 
     static int boundedSensitivity(int value) {
@@ -74,6 +82,7 @@ final class Motion {
     }
 
     void reset() {
+        assist.reset(); anchored=false;
         last=-1;
         tracked=false;
         eyesOpen=false; gazeHistory=false;
@@ -109,7 +118,7 @@ final class Motion {
     // Only gaze needs a three-frame median to remove isolated landmark jumps.
     private void smooth(float tx,float ty) {
         tx=aim(tx); ty=aim(ty);
-        boolean gaze=mode!=Mode.HAND;
+        boolean gaze=!mode.manual();
         if (gaze) {
             float rawX=tx, rawY=ty;
             if (gazeHistory) {
@@ -134,6 +143,23 @@ final class Motion {
     }
 
     Output update(long now, Signals.Hand hand, Signals.Eyes eyes) {
+        Output o=recognize(now,hand,eyes);
+        if (!options.dwell && !options.reading) return o;
+        boolean aim=mode.manual() ? hand!=null && hand.pose==POINT && hand.gap>=options.pinch.release
+                : eyes!=null && eyesOpen && blinkAt<0 && shutAt<0 && eyes.right>cal.right*.65f
+                    && eyes.left>cal.left*.65f && (mode!=Mode.HYBRID || hand==null);
+        if (!o.visible || !aim || o.pinched || o.action!=Action.NONE || o.progress>0) {
+            assist.reset();
+            return o;
+        }
+        Action auto=assist.sample(now,x,y,options.dwell,options.reading && !blockReading);
+        progress=assist.progress;
+        if (auto!=Action.NONE) emit(auto,now);
+        if (progress>0) label=options.reading && !blockReading && x>.2 && x<.8 && (y<.14 || y>.86) ? "Reading • move to stop" : "Hold to tap";
+        return output();
+    }
+
+    private Output recognize(long now, Signals.Hand hand, Signals.Eyes eyes) {
         action=Action.NONE;
         progress=0;
         if (last<0 || now<=last || now-last>450) {
@@ -142,27 +168,28 @@ final class Motion {
         }
         dt=last<0 ? 40 : now-last;
         last=now;
-        if ((mode==Mode.HAND && hand==null) || (mode!=Mode.HAND && eyes==null)) {
+        if ((mode.manual() && hand==null) || (!mode.manual() && eyes==null)) {
             reset();
-            label=mode==Mode.HAND ? "Show one hand" : "Face the camera";
+            label=mode.manual() ? "Show one hand" : "Face the camera";
             return output();
         }
 
-        if (mode!=Mode.HAND) {
+        if (!mode.manual()) {
             if (blinking(eyes,now)) {
                 releaseHand();
                 return output();
             }
             float tx=cal.x(eyes), ty=cal.y(eyes);
-            if (tx<-.45f || tx>1.45f || ty<-.45f || ty>1.45f) {
+            if (!Float.isFinite(tx+ty) || tx<-.45f || tx>1.45f || ty<-.45f || ty>1.45f) {
                 reset();
+                action=Action.NONE;
                 label="Look back at screen";
                 return output();
             }
             if (action!=Action.TAP && !(mode==Mode.HYBRID && hand!=null &&
                     (pinchAt>=0 || (armed && hand.gap<.39f)))) smooth(tx,ty);
-            label=mode==Mode.EYES ? "Wink to tap" : "Pinch to tap";
-            if (mode==Mode.EYES || hand==null) {
+            label=mode.wink() ? "Wink to tap" : "Pinch to tap";
+            if (mode.wink() || hand==null) {
                 releaseHand();
                 return output();
             }
@@ -171,16 +198,29 @@ final class Motion {
         Signals.Pose pose=hand.pose;
         // A curled index can look like a fist while the thumb is still touching it.
         // Require release before interpreting a held pinch as a navigation gesture.
-        if (held && hand.gap<.48f) {
+        if (held && hand.gap<options.pinch.release) {
             label="Release pinch";
             return output();
         }
-        if (mode==Mode.HAND) {
+        if (mode.manual()) {
             // Freeze the last aim during a closing pinch to avoid a drifting tap.
-            if (!tracked || (hand.gap>.39f && !held && pose!=TWO && pose!=FIST)) {
+            if (mode==Mode.AIR) {
+                if (pose==POINT && hand.gap>=options.pinch.release && !held) {
+                    if (anchored) {
+                        float dx=hand.x-airX,dy=hand.y-airY;
+                        float dist=(float)Math.hypot(dx,dy);
+                        if (dist>.0025f && dist<.22f) {
+                            float speed=(1.12f+Math.min(1.25f,dist*32))*gain;
+                            x=clamp(x+dx*speed); y=clamp(y+dy*speed);
+                        }
+                    }
+                    airX=hand.x; airY=hand.y; anchored=true;
+                } else anchored=false;
+                tracked=true;
+            } else if (!tracked || (hand.gap>.39f && !held && pose!=TWO && pose!=FIST)) {
                 smooth((hand.x-.13f)/.74f,(hand.y-.12f)/.76f);
             }
-            label="Point to aim";
+            label=mode==Mode.AIR ? "Point to move • palm to clutch" : "Point to aim";
         }
 
         // Allow a single uncertain classification without losing a swipe anchor.
@@ -249,18 +289,19 @@ final class Motion {
                 progress=clamp(elapsed/(pose==PALM ? 2200f : 850f));
                 if (!acted && progress>=1) acted=emit(mapped,now);
             }
-        } else if (hand.gap>=.48f) {
+        } else if (hand.gap>=options.pinch.release) {
             held=false; pinchAt=-1;
             if (pose==POINT || mode==Mode.HYBRID) armed=true;
-        } else if (hand.gap<=.27f && armed && !held) {
+        } else if (hand.gap<=options.pinch.close && armed && !held) {
             if (pinchAt<0) pinchAt=now;
             label="Pinch";
+            if (now-pinchAt>240) pinchAt=now;
             if (now-pinchAt>=68) {
                 emit(Action.TAP,now);
                 armed=false; held=true; pinchAt=-1;
             }
         } else {
-            if (hand.gap>.34f) pinchAt=-1;
+            if (hand.gap>options.pinch.close+.05f) pinchAt=-1;
             if (held) label="Release pinch";
         }
         return output();
@@ -268,9 +309,10 @@ final class Motion {
 
     private boolean blinking(Signals.Eyes eyes, long now) {
         float r=eyes.right/cal.right, l=eyes.left/cal.left;
+        if (dt>250) { blinkAt=-1; winkSide=0; }
         if (r>.60f && l>.60f) {
             long duration=now-blinkAt;
-            if (mode==Mode.EYES && tracked && blinkAt>=0 && winkSide>0
+            if (mode.wink() && tracked && blinkAt>=0 && winkSide>0
                     && duration>=460 && duration<=1150) emit(Action.TAP,now);
             if (blinkAt>=0 || shutAt>=0) gazeHistory=false;
             eyesOpen=true; blinkAt=shutAt=-1; winkSide=0;
@@ -282,7 +324,7 @@ final class Motion {
             label=pauseGestures ? "Hold eyes closed to pause" : "Open both eyes";
             progress=pauseGestures ? clamp((now-shutAt)/2200f) : 0;
             if (progress>=1 && tracked) emit(Action.PAUSE,now);
-        } else if (mode==Mode.EYES && eyesOpen && ((r<.50f && l>.75f) || (l<.50f && r>.75f))) {
+        } else if (mode.wink() && eyesOpen && ((r<.50f && l>.75f) || (l<.50f && r>.75f))) {
             int side=r<l ? 1 : 2;
             if (blinkAt<0) { blinkAt=now; winkSide=side; }
             if (side!=winkSide) winkSide=-1;

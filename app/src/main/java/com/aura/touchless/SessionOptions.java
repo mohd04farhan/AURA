@@ -9,6 +9,10 @@ final class SessionOptions {
         final String title;
         final int ms;
         Speed(String title,int ms) { this.title=title; this.ms=ms; }
+        int interval(long absentMs,int thermal) {
+            int minimum=thermal>=4 ? 200 : thermal>=3 ? 100 : thermal>=2 ? 48 : 0;
+            return Math.max(minimum,interval(absentMs));
+        }
         int interval(long absentMs) {
             if (this==FAST || absentMs<2000) return ms;
             return this==SAVER ? 170 : 100;
@@ -34,7 +38,8 @@ final class SessionOptions {
         };
     }
     private final Action[] map=new Action[Shortcut.values().length];
-    boolean continuous;
+    boolean continuous, dwell, reading;
+    PinchModel pinch=PinchModel.DEFAULT;
     SessionOptions() {
         for (Shortcut key:Shortcut.values()) map[key.ordinal()]=key.standard;
     }

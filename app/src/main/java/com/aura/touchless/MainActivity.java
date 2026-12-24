@@ -29,9 +29,15 @@ import static com.aura.touchless.Ui.*;
 
 /** Dashboard. System control is always started by an explicit action while visible. */
 public final class MainActivity extends ComponentActivity {
-    private static final int LIVE=11, PRACTICE=12, CALIBRATE=13, TYPE=14;
+    private static final int LIVE=11, PRACTICE=12, CALIBRATE=13, TYPE=14, TRAIN=15;
     private final Handler ui=new Handler(Looper.getMainLooper());
-    private final Button[] modes=new Button[3];
+    private final Button[] modes=new Button[5], tabs=new Button[3];
+    private final LinearLayout[] sections=new LinearLayout[3];
+    private ScrollView scroll;
+    private Orbit orbit;
+    private Button train,profiles;
+    private Switch dwell,reading;
+    private String profile;
     private Prefs prefs;
     private TextView state, info, scope, permissions, title;
     private Button practice, start, calibrate, accessibility, choose, clear, home;
@@ -66,9 +72,9 @@ public final class MainActivity extends ComponentActivity {
         start=button(this,"Start phone control",MINT,v -> showStart());
         add(island.panel,start,10);
 
-        ScrollView scroll=new ScrollView(this);
-        LinearLayout body=stack(this,20);
-        scroll.addView(body);
+        scroll=new ScrollView(this);
+        LinearLayout root=stack(this,18);
+        scroll.addView(root);
         page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(page);
 
@@ -79,28 +85,56 @@ public final class MainActivity extends ComponentActivity {
         TextView brand=text(this,"AURA",24,WHITE,true);
         brand.setLetterSpacing(.14f);
         part(header,brand,1,10);
-        TextView badge=text(this,"3.0  /  BETA",11,MINT,true);
+        TextView badge=text(this,"V4   •   BETA",11,MINT,true);
         badge.setLetterSpacing(.1f);
         header.addView(badge);
-        add(body,header,2);
-
+        badge.setBackground(box(this,0xff113234,0xff23514f,16));
+        badge.setPadding(dp(this,12),dp(this,7),dp(this,12),dp(this,7));
+        add(root,header,2);
+        var strip=row(this);
+        strip.setBackground(box(this,0xff101a29,EDGE,18));
+        String[] names={"Control","Tune","Guide"};
+        for(int i=0;i<3;i++) {
+            final int n=i;
+            tabs[i]=button(this,names[i],PANEL,v -> selectTab(n));
+            part(strip,tabs[i],1,i==0 ? 0 : 4);
+            sections[i]=stack(this,0);
+        }
+        add(root,strip,16);
+        for(var section:sections) add(root,section,0);
+        selectTab(0);
+        LinearLayout body=sections[0];
         LinearLayout hero=card();
+        var surface=new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                new int[]{0xff12363f,0xff101d31,0xff18203a});
+        surface.setCornerRadius(dp(this,24));
+        surface.setStroke(dp(this,1),0xff285159);
+        hero.setBackground(surface);
+        LinearLayout summary=row(this), copy=stack(this,0);
+        orbit=new Orbit(this);
         state=text(this,"ON DEVICE",12,MINT,true);
         state.setLetterSpacing(.08f);
-        add(hero,state,0);
-        title=text(this,"Choose a control",24,WHITE,true);
-        add(hero,title,8);
-        LinearLayout selector=row(this);
-        String[] labels={"Hand","Eyes","Hybrid"};
-        for (int i=0;i<3;i++) {
+        add(copy,state,0);
+        title=text(this,"Choose a control",22,WHITE,true);
+        add(copy,title,6);
+        part(summary,copy,1,0);
+        summary.addView(orbit,dp(this,76),dp(this,76));
+        add(hero,summary,0);
+        LinearLayout selector=row(this), extra=row(this);
+        String[] labels={"Hand","Eyes","Hybrid","Head","Air mouse"};
+        for (int i=0;i<modes.length;i++) {
             Motion.Mode mode=Motion.Mode.values()[i];
             modes[i]=button(this,labels[i],BG,v -> {
                 prefs.data.edit().putString("mode",mode.name()).apply();
                 refresh();
             });
-            part(selector,modes[i],1,i==0 ? 0 : 5);
+            modes[i].setTextSize(14);
+            modes[i].setPadding(dp(this,3),0,dp(this,3),0);
+            part(i<3 ? selector : extra,modes[i],1,i==0 || i==3 ? 0 : 5);
         }
-        add(hero,selector,16);
+        add(hero,selector,12);
+        add(hero,extra,6);
         info=text(this,"",15,MUTED,false);
         add(hero,info,14);
         calibrate=button(this,"Calibrate eyes",EDGE,v -> request(CALIBRATE));
@@ -134,10 +168,28 @@ public final class MainActivity extends ComponentActivity {
         add(setup,accessibility,10);
         add(body,setup,10);
 
+        body=sections[1];
+        add(body,heading("Hands-free actions"),20);
+        var assists=card();
+        dwell=option("Dwell click","dwell",prefs.options().dwell);
+        reading=option("Smart scroll","reading",prefs.options().reading);
+        add(assists,dwell,0);
+        add(assists,text(this,"Move first, then hold still for 1.25 seconds to tap. Move away to rearm. Practice before enabling phone control.",14,MUTED,false),2);
+        add(assists,reading,8);
+        add(assists,text(this,"Hold near the top or bottom center to scroll every 1.55 seconds. Move to the middle to stop. This takes priority over dwell.",14,MUTED,false),2);
+        train=button(this,"Learn my pinch",BG,v -> request(TRAIN));
+        add(assists,train,12);
+        Button forget=button(this,"Reset pinch",BG,v -> {
+            if (TrackingService.live==null) { prefs.train(PinchModel.DEFAULT); toast("Default pinch restored"); }
+        });
+        add(assists,forget,6);
+        add(assists,text(this,"Learn from two poses on this phone. Only two distance thresholds are saved.",14,MUTED,false),8);
+        add(body,assists,10);
         add(body,heading("Session settings"),23);
         LinearLayout options=card();
         speed=button(this,prefs.speed().title,BG,v -> chooseSpeed());
-        shortcuts=button(this,"Customize gestures",BG,v -> customize());
+        shortcuts=button(this,"Default gestures",BG,v -> { profile=null; customize(); });
+        profiles=button(this,"App gesture profiles",BG,v -> chooseProfile());
         continuous=option("Continuous scroll","continuous",prefs.options().continuous);
         autoCenter=option("Auto center on return","autoCenter",prefs.autoCenter());
         voice=option("One-command mic","voice",prefs.voice());
@@ -145,6 +197,7 @@ public final class MainActivity extends ComponentActivity {
         add(options,speed,8);
         add(options,text(this,"Balanced slows down when you leave the frame. Performance prioritizes response and uses more power.",14,MUTED,false),6);
         add(options,shortcuts,14);
+        add(options,profiles,6);
         add(options,continuous,10);
         add(options,text(this,"Hold a vertical two-finger slide to repeat. Lower your fingers to stop.",14,MUTED,false),2);
         add(options,autoCenter,10);
@@ -162,9 +215,13 @@ public final class MainActivity extends ComponentActivity {
         add(options,clear,16);
         add(body,options,10);
 
+        body=sections[2];
         add(body,heading("Gesture guide"),22);
         LinearLayout guide=card();
         guide(guide,"Dynamic Island","Tap the black pill at the top for session controls. An amber broken ring means tracking is waiting. It cannot tap.");
+        guide(guide,"Air mouse","Move your index finger to move the pointer relatively. Open your palm while repositioning your hand. Pinch to click.");
+        guide(guide,"Head","Calibrate by gently pointing your nose toward each target. Turn to aim and wink for 0.5–1 second to tap. You can enable Dwell in Tune.");
+        guide(guide,"Assistant","Open the pill in a chosen app. Tap Assistant for system media controls, volume and reading shortcuts. Availability depends on your player.");
         guide(guide,"Point & pinch","Aim with one index finger. Touch thumb to index briefly, then separate to rearm.");
         guide(guide,"Scroll & navigate","Slide two fingers up or down. By default, left is Back and right is Recents. Lower them between moves.");
         guide(guide,"Drag","In a selected app, expand the island and choose Drag. Tap the starting point and then the destination. Reopen the island to cancel. Long-press dragging is not supported.");
@@ -176,6 +233,15 @@ public final class MainActivity extends ComponentActivity {
         guide(guide,"End a session","Use Stop in the island or notification. Tap ↕ to move the pill. Screen lock ends tracking. Eye mode needs calibration for each orientation.");
         add(body,guide,10);
         add(body,text(this,"Front camera processing stays on this phone. Only preferences, selected apps and calibration numbers are saved.",13,MUTED,false),18);
+    }
+
+    private void selectTab(int index) {
+        for(int i=0;i<tabs.length;i++) {
+            sections[i].setVisibility(index==i ? View.VISIBLE : View.GONE);
+            tabs[i].setSelected(index==i);
+            skin(tabs[i],index==i ? MINT : PANEL);
+        }
+        scroll.scrollTo(0,0);
     }
 
     private TextView heading(String s) { return text(this,s,19,WHITE,true); }
@@ -207,7 +273,7 @@ public final class MainActivity extends ComponentActivity {
         boolean pending=android.os.SystemClock.elapsedRealtime()<startingUntil;
         boolean idle=!running && !pending;
         Motion.Mode mode=prefs.mode();
-        boolean gaze=mode!=Motion.Mode.HAND;
+        boolean gaze=!mode.manual();
         boolean calibrated=prefs.cal(Prefs.rotation(this))!=null;
         sensitivity.bind(mode);
         if (running || pending) island.expand(false);
@@ -219,7 +285,8 @@ public final class MainActivity extends ComponentActivity {
         if (!notice.contentEquals(consent.getText())) consent.setText(notice);
         state.setText(running ? service.summary() : (pending ? "Starting…" : TrackingService.lastMessage));
         title.setText(running ? "Control session" : "Choose a control");
-        for (int i=0;i<3;i++) {
+        orbit.mode(mode.ordinal());
+        for (int i=0;i<modes.length;i++) {
             boolean selected=i==mode.ordinal();
             if (selected!=modes[i].isSelected() || modes[i].getTag()==null) {
                 modes[i].setSelected(selected); modes[i].setTag("ready");
@@ -229,13 +296,15 @@ public final class MainActivity extends ComponentActivity {
         }
         String guide=switch (mode) {
             case HAND -> "Point with your index finger and pinch to tap.";
+            case AIR -> "Move your index finger. Open your palm to reposition.";
+            case HEAD -> "Turn gently to aim. Wink or use Dwell to tap.";
             case EYES -> "Look to aim. Hold one wink, then reopen to tap.";
             case HYBRID -> "Look to aim. Pinch to tap. Use two fingers to scroll.";
         };
         info.setText(running ? "Use the top pill for controls. Open Home or a chosen app to use the cursor." :
                 guide+(gaze && !calibrated ? " Calibrate before use." : " Tap the top pill to start."));
         calibrate.setVisibility(gaze && idle ? View.VISIBLE : View.GONE);
-        calibrate.setText(calibrated ? "Recalibrate eyes" : "Calibrate eyes");
+        calibrate.setText(mode==Motion.Mode.HEAD ? "Calibrate head" : calibrated ? "Recalibrate eyes" : "Calibrate eyes");
         start.setEnabled(idle);
         island.header.setEnabled(idle);
         practice.setVisibility(running ? View.GONE : View.VISIBLE);
@@ -248,7 +317,7 @@ public final class MainActivity extends ComponentActivity {
         scope.setText(getResources().getQuantityString(R.plurals.allowed_apps,count,count));
         permissions.setText(enabled ? "Accessibility connected" : "Accessibility off  •  Practice still works");
         permissions.setTextColor(enabled ? MINT : AMBER);
-        for (View v:new View[]{accessibility,choose,speed,shortcuts,continuous,autoCenter,gesturePause,clear}) v.setEnabled(idle);
+        for (View v:new View[]{accessibility,choose,speed,shortcuts,profiles,train,dwell,reading,continuous,autoCenter,gesturePause,clear}) v.setEnabled(idle);
         voice.setEnabled(idle && speech);
     }
 
@@ -270,16 +339,32 @@ public final class MainActivity extends ComponentActivity {
                 }).setNegativeButton("Cancel",null).show();
     }
 
+    private void chooseProfile() {
+        var apps=prefs.selected();
+        if (apps.isEmpty()) { toast("Choose apps under Control first"); return; }
+        var packages=apps.toArray(new String[0]);
+        java.util.Arrays.sort(packages);
+        var labels=packages.clone();
+        var pm=getPackageManager();
+        for (int i=0;i<packages.length;i++) {
+            try { labels[i]=pm.getApplicationLabel(pm.getApplicationInfo(packages[i],0))+"\n"+packages[i]; }
+            catch (PackageManager.NameNotFoundException ignored) {}
+        }
+        new AlertDialog.Builder(this).setTitle("App gesture profiles")
+            .setItems(labels,(d,i) -> { profile=packages[i]; customize(); })
+            .setNegativeButton("Cancel",null).show();
+    }
+
     private void customize() {
         var keys=SessionOptions.Shortcut.values();
-        var config=prefs.options();
+        var config=prefs.options(profile);
         String[] rows=new String[keys.length];
         for (var key:keys) rows[key.ordinal()]=key.label+"   ·   "+SessionOptions.name(config.get(key));
-        new AlertDialog.Builder(this).setTitle("Customize gestures")
+        new AlertDialog.Builder(this).setTitle(profile==null ? "Default gestures" : profile)
                 .setItems(rows,(dialog,index) -> assign(keys[index]))
                 .setNeutralButton("Reset all",(dialog,index) -> {
                     var editor=prefs.data.edit();
-                    for (var key:keys) editor.remove("assign_"+key.name());
+                    for (var key:keys) editor.remove(Prefs.assignment(profile,key));
                     editor.apply();
                     toast("Default gestures restored");
                 }).setNegativeButton("Close",null).show();
@@ -287,7 +372,7 @@ public final class MainActivity extends ComponentActivity {
 
     private void assign(SessionOptions.Shortcut key) {
         var choices=SessionOptions.CHOICES;
-        var current=prefs.options().get(key);
+        var current=prefs.options(profile).get(key);
         String[] labels=new String[choices.length];
         int selected=0;
         for (int i=0;i<labels.length;i++) {
@@ -296,7 +381,7 @@ public final class MainActivity extends ComponentActivity {
         }
         new AlertDialog.Builder(this).setTitle(key.label)
                 .setSingleChoiceItems(labels,selected,(d,i) -> {
-                    prefs.data.edit().putString("assign_"+key.name(),choices[i].name()).apply();
+                    prefs.data.edit().putString(Prefs.assignment(profile,key),choices[i].name()).apply();
                     toast(key.label+" · "+labels[i]);
                     d.dismiss();
                 }).setNegativeButton("Cancel",null).show();
@@ -304,7 +389,7 @@ public final class MainActivity extends ComponentActivity {
 
     private void explain() {
         new AlertDialog.Builder(this).setTitle("Allow touchless input?")
-                .setMessage("AURA uses Accessibility to identify the foreground app, show a cursor and perform gestures such as taps and Home. It does not request screen contents. Enable AURA 3 only if you want this access. You can turn it off here at any time.")
+                .setMessage("AURA uses Accessibility to identify the foreground app, show a cursor and perform gestures such as taps and Home. It does not request screen contents. Enable AURA 4 only if you want this access. You can turn it off here at any time.")
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Open settings",(d,i) -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
                 .show();
@@ -312,7 +397,7 @@ public final class MainActivity extends ComponentActivity {
 
     private void showStart() {
         if (AuraAccessibility.get()==null) { explain(); return; }
-        if (prefs.mode()!=Motion.Mode.HAND && prefs.cal(Prefs.rotation(this))==null) {
+        if (!prefs.mode().manual() && prefs.cal(Prefs.rotation(this))==null) {
             request(CALIBRATE); return;
         }
         request(LIVE);
@@ -320,7 +405,7 @@ public final class MainActivity extends ComponentActivity {
 
     private void request(int kind) {
         if (TrackingService.live!=null) return;
-        if (kind!=CALIBRATE && prefs.mode()!=Motion.Mode.HAND && prefs.cal(Prefs.rotation(this))==null) {
+        if (kind!=TRAIN && kind!=CALIBRATE && !prefs.mode().manual() && prefs.cal(Prefs.rotation(this))==null) {
             request(CALIBRATE); return;
         }
         ArrayList<String> missing=new ArrayList<>();
@@ -337,7 +422,7 @@ public final class MainActivity extends ComponentActivity {
 
     @Override public void onRequestPermissionsResult(int code,String[] names,int[] results) {
         super.onRequestPermissionsResult(code,names,results);
-        if (code!=LIVE && code!=PRACTICE && code!=CALIBRATE && code!=TYPE) return;
+        if (code!=LIVE && code!=PRACTICE && code!=CALIBRATE && code!=TYPE && code!=TRAIN) return;
         if (results.length==0) return;
         for (int result:results) if (result!=PackageManager.PERMISSION_GRANTED) {
             new AlertDialog.Builder(this).setTitle("Permission missing")
@@ -357,7 +442,7 @@ public final class MainActivity extends ComponentActivity {
             toast("Permissions saved. Tap again when ready."); return;
         }
         if (kind!=LIVE) {
-            startActivity(new Intent(this,PracticeActivity.class).putExtra("calibrate",kind==CALIBRATE).putExtra("typing",kind==TYPE));
+            startActivity(new Intent(this,PracticeActivity.class).putExtra("calibrate",kind==CALIBRATE).putExtra("typing",kind==TYPE).putExtra("train",kind==TRAIN));
             return;
         }
         if (AuraAccessibility.get()==null) { explain(); return; }

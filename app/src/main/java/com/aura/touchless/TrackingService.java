@@ -112,7 +112,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
         screen=new ForegroundGuard();
         ContextCompat.registerReceiver(this,screen,new IntentFilter(Intent.ACTION_SCREEN_OFF),
                 ContextCompat.RECEIVER_NOT_EXPORTED);
-        access.attach(this,allowed,voiceEnabled,motion.mode!=Motion.Mode.HAND);
+        access.attach(this,allowed,voiceEnabled,!motion.mode.manual());
         startCamera();
         ui.postDelayed(check,350);
     }
@@ -120,7 +120,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
     private void startCamera() {
         motion.reset();
         measurements=new SessionOptions.Stats();
-        autoCenter=prefs.autoCenter() && motion.mode!=Motion.Mode.HAND;
+        autoCenter=prefs.autoCenter() && !motion.mode.manual();
         returning.reset();
         delayed=false; cameraState=null; lastFrame=0; fps=0; switched=now(); statsAt=0;
         stats=""; hintUntil=0; center=null;
@@ -175,6 +175,20 @@ public final class TrackingService extends LifecycleService implements Vision.Li
         return b.build();
     }
 
+    private Boolean readingOverride;
+    void toggleReading() {
+        readingOverride=!motion.options.reading;
+        motion.options.reading=readingOverride;
+        motion.reset();
+        hint(readingOverride ? "Reading on" : "Reading off");
+    }
+    private String profile;
+    void useProfile(String pkg) {
+        profile=pkg;
+        motion.options=prefs.options(pkg);
+        if (readingOverride!=null) motion.options.reading=readingOverride;
+    }
+
     void windowChanged() {
         if (ending || motion==null) return;
         switched=now();
@@ -201,9 +215,9 @@ public final class TrackingService extends LifecycleService implements Vision.Li
         if (vision!=null) vision.rotate(next);
         windowChanged();
         switched=now()+200;
-        Calibration c=motion.mode==Motion.Mode.HAND ? null : prefs.cal(next);
-        needsRotation=motion.mode!=Motion.Mode.HAND && c==null;
-        if (!needsRotation) motion=prefs.controller(motion.mode,c);
+        Calibration c=motion.mode.manual() ? null : prefs.cal(next);
+        needsRotation=!motion.mode.manual() && c==null;
+        if (!needsRotation) { motion=prefs.controller(motion.mode,c); useProfile(profile); }
         access.render(null,needsRotation ? "Rotate back or recalibrate" : "Adjusting to rotation",false);
         return false;
     }
@@ -251,7 +265,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
         }
         age=(int)Math.max(0,now()-time);
         lastFrame=time;
-        measurements.add(motion.mode==Motion.Mode.HAND ? hand!=null : eyes!=null,age);
+        measurements.add(motion.mode.manual() ? hand!=null : eyes!=null,age);
         if (time>=statsAt) {
             statsAt=time+850;
             stats=fps>0 ? "\n"+diagnostic() : "";
@@ -268,6 +282,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
                 if (c!=null) {
                     if (!automatic) prefs.save(rotation,c);
                     motion=prefs.controller(motion.mode,c);
+                    useProfile(profile);
                 }
                 center=null;
                 hint(c==null ? "Too much drift • recalibrate" : "Centered");
@@ -288,6 +303,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
             access.render(null,access.idleReason(),false);
             return;
         }
+        motion.blockReading=access.control.expanded() || access.drag.active(now());
         deliver(motion.update(time,hand,eyes));
     }
 

@@ -22,7 +22,8 @@ final class Prefs {
     }
 
     private static String sensitivityKey(Motion.Mode mode) {
-        return mode==Motion.Mode.HAND ? "handSensitivity" : "eyeSensitivity";
+        return mode==Motion.Mode.HEAD ? "headSensitivity" : mode==Motion.Mode.AIR ? "airSensitivity" :
+                mode.manual() ? "handSensitivity" : "eyeSensitivity";
     }
     int sensitivity(Motion.Mode mode) {
         return Motion.boundedSensitivity(data.getInt(sensitivityKey(mode),Motion.DEFAULT_SENSITIVITY));
@@ -37,11 +38,23 @@ final class Prefs {
         return controller;
     }
 
-    SessionOptions options() {
+    SessionOptions options() { return options(null); }
+    static String assignment(String pkg,SessionOptions.Shortcut key) {
+        return (pkg==null ? "" : pkg+"/")+"assign_"+key.name();
+    }
+    void train(PinchModel model) {
+        data.edit().putFloat("close",model.close).putFloat("release",model.release).apply();
+    }
+    SessionOptions options(String pkg) {
         SessionOptions config=new SessionOptions();
         config.continuous=data.getBoolean("continuous",false);
-        for (SessionOptions.Shortcut key:SessionOptions.Shortcut.values())
-            config.assign(key,data.getString("assign_"+key.name(),key.standard.name()));
+        config.reading=data.getBoolean("reading",false);
+        config.dwell=data.getBoolean("dwell",false);
+        config.pinch=new PinchModel(data.getFloat("close",.27f),data.getFloat("release",.48f));
+        for (SessionOptions.Shortcut key:SessionOptions.Shortcut.values()) {
+            String global=data.getString(assignment(null,key),key.standard.name());
+            config.assign(key,data.getString(assignment(pkg,key),global));
+        }
         return config;
     }
     SessionOptions.Speed speed() {
@@ -50,11 +63,12 @@ final class Prefs {
     boolean autoCenter() { return data.getBoolean("autoCenter",false); }
     boolean gesturePause() { return data.getBoolean("gesturePause",false); }
     boolean voice() { return data.getBoolean("voice",false); }
-    Calibration cal(int rotation) { return Calibration.decode(data.getString("eyes"+rotation,null)); }
-    void save(int rotation, Calibration c) { data.edit().putString("eyes"+rotation,c.encode()).apply(); }
+    private String axis() { return mode()==Motion.Mode.HEAD ? "head" : "eyes"; }
+    Calibration cal(int rotation) { return Calibration.decode(data.getString(axis()+rotation,null)); }
+    void save(int rotation, Calibration c) { data.edit().putString(axis()+rotation,c.encode()).apply(); }
     void clearEyes() {
         var edit=data.edit();
-        for (int i=0;i<4;i++) edit.remove("eyes"+i);
+        for (int i=0;i<4;i++) edit.remove(axis()+i);
         edit.apply();
     }
     Set<String> selected() {

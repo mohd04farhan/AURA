@@ -33,6 +33,11 @@ public final class AuraAccessibility extends AccessibilityService {
     ControlIsland control;
     private TextView status;
     private Button pause, mic;
+    private LinearLayout primary, assistant;
+    private void page(boolean more) {
+        primary.setVisibility(more ? View.GONE : View.VISIBLE);
+        assistant.setVisibility(more ? View.VISIBLE : View.GONE);
+    }
     private final ArrayList<Button> shortcuts=new ArrayList<>();
     private Guard.Focus focus;
     private long dispatched;
@@ -58,6 +63,7 @@ public final class AuraAccessibility extends AccessibilityService {
         drag.clear();
         pointer.setCursor(null);
         session.windowChanged();
+        session.useProfile(focus.changing() && pkg!=null ? pkg.toString() : null);
         control.expand(false);
         updateStatus(idleReason(),!session.active());
     }
@@ -108,6 +114,7 @@ public final class AuraAccessibility extends AccessibilityService {
         control=new ControlIsland(this);
         control.header.setOnClickListener(v -> {
             drag.clear();
+            page(false);
             control.expand(!control.expanded());
         });
         shortcuts.add(control.header);
@@ -133,6 +140,11 @@ public final class AuraAccessibility extends AccessibilityService {
         }
         part(buttons,button(this,"Stop",RED,v -> service.end("Tracking stopped")),1.4f,3);
         add(control.panel,buttons,8);
+        primary=stack(this,0);
+        assistant=stack(this,0);
+        add(control.panel,primary,0);
+        add(control.panel,assistant,0);
+        page(false);
         LinearLayout nav=row(this);
         navKey(nav,"Back",Motion.Action.BACK);
         navKey(nav,"Home",Motion.Action.HOME);
@@ -145,7 +157,7 @@ public final class AuraAccessibility extends AccessibilityService {
             shortcuts.add(center);
             navigation.add(center);
         }
-        add(control.panel,nav,4);
+        add(primary,nav,4);
         Button dragKey=button(this,"Drag",EDGE,v -> {
             if (!session.active() || !canAct()) return;
             control.expand(false);
@@ -154,7 +166,21 @@ public final class AuraAccessibility extends AccessibilityService {
         });
         navigation.add(dragKey);
         shortcuts.add(dragKey);
-        add(control.panel,dragKey,4);
+        var actions=row(this);
+        part(actions,dragKey,1,0);
+        quick(actions,"Assistant",v -> page(true));
+        add(primary,actions,4);
+        var transport=row(this);
+        quick(transport,"Previous",v -> media(android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS));
+        quick(transport,"Play / pause",v -> media(android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
+        quick(transport,"Next",v -> media(android.view.KeyEvent.KEYCODE_MEDIA_NEXT));
+        add(assistant,transport,4);
+        var volume=row(this);
+        quick(volume,"Vol −",v -> media(-1));
+        quick(volume,"Vol +",v -> media(1));
+        quick(volume,"Reading",v -> { service.toggleReading(); control.expand(false); });
+        quick(volume,"Done",v -> page(false));
+        add(assistant,volume,4);
         for (int i=0;i<buttons.getChildCount();i++) shortcuts.add((Button)buttons.getChildAt(i));
         atTop=true;
         var p=params(control.width(),-2,true);
@@ -163,6 +189,29 @@ public final class AuraAccessibility extends AccessibilityService {
         windows.addView(control,p);
         // Draw the cursor on top of shortcuts while letting real touches pass through.
         windows.addView(pointer,params(-1,-1,false));
+    }
+
+    private void quick(LinearLayout row,String title,View.OnClickListener onClick) {
+        Button key=button(this,title,PANEL,onClick);
+        key.setTextSize(13);
+        key.setPadding(dp(this,3),0,dp(this,3),0);
+        part(row,key,1,row.getChildCount()==0 ? 0 : 3);
+        shortcuts.add(key);
+        navigation.add(key);
+    }
+
+    private void media(int command) {
+        if (!canAct() || !session.active()) return;
+        var manager=getSystemService(android.media.AudioManager.class);
+        try {
+            if (command==1 || command==-1) {
+                manager.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC,command,0);
+            } else {
+                long t=SystemClock.uptimeMillis();
+                manager.dispatchMediaKeyEvent(new android.view.KeyEvent(t,t,android.view.KeyEvent.ACTION_DOWN,command,0));
+                manager.dispatchMediaKeyEvent(new android.view.KeyEvent(t,t,android.view.KeyEvent.ACTION_UP,command,0));
+            }
+        } catch (RuntimeException unavailable) { session.hint("Media unavailable"); }
     }
 
     private void navKey(LinearLayout row, String label, Motion.Action action) {
@@ -229,7 +278,7 @@ public final class AuraAccessibility extends AccessibilityService {
         else if (!enabled) control.state("Idle",MUTED);
         else if (drag.active(SystemClock.elapsedRealtime())) control.state(drag.picked() ? "Drop" : "Pick",AMBER);
         else if (message.startsWith("Look at the center")) control.state("Center",AMBER);
-        else if (message.startsWith("Scrolling")) control.state("Scroll",MINT);
+        else if (message.startsWith("Reading") || message.startsWith("Scrolling")) control.state("Scroll",MINT);
         else if (pointer.cursor.parked()) control.state("Waiting",AMBER);
         else if (!pointer.cursor.shown()) control.state("Standby",MUTED);
         else if (message.startsWith("Two fingers")) control.state("Slide",MINT);
@@ -341,6 +390,7 @@ public final class AuraAccessibility extends AccessibilityService {
         shortcuts.clear();
         remove(control);
         remove(pointer);
+        primary=assistant=null;
         control=null; status=null; pause=null; mic=null; pointer=null;
     }
 
