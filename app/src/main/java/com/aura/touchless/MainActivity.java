@@ -86,7 +86,7 @@ public final class MainActivity extends ComponentActivity {
         TextView brand=text(this,"AURA",24,WHITE,true);
         brand.setLetterSpacing(.14f);
         part(header,brand,1,10);
-        TextView badge=text(this,"V5   •   BETA",11,MINT,true);
+        TextView badge=text(this,"V6   •   BETA",11,MINT,true);
         badge.setLetterSpacing(.1f);
         header.addView(badge);
         badge.setBackground(box(this,0xff113234,0xff23514f,16));
@@ -450,7 +450,7 @@ public final class MainActivity extends ComponentActivity {
 
     private void explain() {
         new AlertDialog.Builder(this).setTitle("Allow touchless input?")
-                .setMessage("AURA uses Accessibility to identify the foreground app, show a cursor and perform gestures such as taps and Home. It does not request screen contents. Enable AURA 5 only if you want this access. You can turn it off here at any time.")
+                .setMessage("AURA uses Accessibility to identify the foreground app, show a cursor and perform gestures such as taps and Home. It does not request screen contents. Enable AURA 6 only if you want this access. You can turn it off here at any time.")
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Open settings",(d,i) -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
                 .show();

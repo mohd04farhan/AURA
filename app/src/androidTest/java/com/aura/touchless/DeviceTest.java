@@ -183,7 +183,7 @@ public class DeviceTest {
             activity.onActivity(a -> {
                 assertNull(TrackingService.live);
                 assertNotNull(a.findViewById(android.R.id.content));
-                assertEquals("com.aura.touchless.v50",a.getPackageName());
+                assertEquals("com.aura.touchless.v60",a.getPackageName());
                 assertTrue(a.island.header.isShown());
                 assertFalse(a.island.expanded());
                 assertFalse(find(a.island,"Start phone control").isShown());

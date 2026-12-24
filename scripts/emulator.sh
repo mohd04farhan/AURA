@@ -2,7 +2,7 @@
 # Test-only setup on the disposable GitHub virtual device, never a personal phone.
 set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true && "$(adb -e shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
-pkg=com.aura.touchless.v50
+pkg=com.aura.touchless.v60
 apk=app/build/outputs/apk/debug/app-debug.apk
 adb -e shell getprop ro.product.cpu.abilist
 unzip -Z1 "$apk" | grep 'libmediapipe_tasks_vision_jni.so'
