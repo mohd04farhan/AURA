@@ -2,6 +2,15 @@ package com.aura.touchless;
 
 import android.Manifest;
 import android.app.UiAutomation;
+import android.app.AlertDialog;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.view.KeyEvent;
+import java.util.TreeMap;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -36,13 +45,115 @@ import static org.junit.Assert.*;
 public class DeviceTest {
     private final Context app=InstrumentationRegistry.getInstrumentation().getTargetContext();
 
+    private Button find(View root,String prefix) {
+        if (root instanceof Button b && b.getText().toString().startsWith(prefix)) return b;
+        if (root instanceof ViewGroup group) {
+            for (int i=0;i<group.getChildCount();i++) {
+                Button b=find(group.getChildAt(i),prefix);
+                if (b!=null) return b;
+            }
+        }
+        return null;
+    }
+
+    private void useIsland(ControlIsland pill,String label) {
+        assertFalse(pill.expanded());
+        Button key=find(pill.panel,label);
+        assertNotNull("Missing island control "+label,key);
+        assertFalse(key.isShown());
+        assertTrue(pill.header.performClick());
+        assertTrue(pill.expanded());
+        assertTrue(key.isShown());
+        assertTrue(key.isEnabled());
+        assertTrue(key.performClick());
+        android.util.Log.i("AuraDeviceTest","Island control "+label);
+    }
+
     @Test public void dashboardOpensIdle() {
         try (var activity=ActivityScenario.launch(MainActivity.class)) {
             activity.onActivity(a -> {
                 assertNull(TrackingService.live);
                 assertNotNull(a.findViewById(android.R.id.content));
-                assertEquals("com.aura.touchless.v21",a.getPackageName());
+                assertEquals("com.aura.touchless.v22",a.getPackageName());
+                assertTrue(a.island.header.isShown());
+                assertFalse(a.island.expanded());
+                assertFalse(find(a.island,"Start phone control").isShown());
+                assertNull(find(a.findViewById(android.R.id.content),"Stop tracking"));
+                assertTrue(a.island.header.performClick());
+                assertTrue(find(a.island,"Start phone control").isShown());
+                assertTrue(a.island.header.performClick());
+                assertFalse(a.island.expanded());
             });
+        }
+    }
+
+    @Test public void sliderStoresSeparateHandAndEyeValues() {
+        org.junit.Assume.assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("ciSession")));
+        var prefs=new Prefs(app);
+        try (var activity=ActivityScenario.launch(MainActivity.class)) {
+            activity.onActivity(a -> {
+                var tuning=a.sensitivity;
+                assertEquals(100,prefs.sensitivity(Motion.Mode.HAND));
+                var slider=tuning.slider;
+                int key=KeyEvent.KEYCODE_DPAD_RIGHT;
+                assertTrue(slider.onKeyDown(key,new KeyEvent(KeyEvent.ACTION_DOWN,key)));
+                assertEquals(105,new Prefs(app).sensitivity(Motion.Mode.HAND));
+                tuning.bind(Motion.Mode.EYES);
+                assertEquals(10,slider.getProgress());
+                tuning.select(175);
+                assertEquals(175,prefs.sensitivity(Motion.Mode.HYBRID));
+                tuning.bind(Motion.Mode.HAND);
+                assertEquals(11,slider.getProgress());
+            });
+            activity.recreate();
+            activity.onActivity(a -> {
+                assertEquals(11,a.sensitivity.slider.getProgress());
+                assertTrue(a.sensitivity.reset.performClick());
+                assertEquals(100,prefs.sensitivity(Motion.Mode.HAND));
+                assertEquals(175,prefs.sensitivity(Motion.Mode.EYES));
+                android.util.Log.i("AuraDeviceTest","Sensitivity slider, persistence and reset passed");
+            });
+        } finally {
+            prefs.saveSensitivity(Motion.Mode.HAND,100);
+            prefs.saveSensitivity(Motion.Mode.EYES,100);
+        }
+    }
+
+    @Test public void chooseAppsSelectClearAndCancel() {
+        TreeMap<String,String> names=new TreeMap<>();
+        names.put("Reader","fixture.reader");
+        names.put("Notes","fixture.notes");
+        var saved=new AtomicReference<Set<String>>(Collections.emptySet());
+        var dialog=new AtomicReference<AlertDialog>();
+        try (var activity=ActivityScenario.launch(MainActivity.class)) {
+            activity.onActivity(a -> dialog.set(AppPicker.show(a,names,saved.get(),saved::set)));
+            activity.onActivity(a -> {
+                var d=dialog.get();
+                var list=d.getListView();
+                var all=(CheckBox)find(d.getWindow().getDecorView(),"Select all apps");
+                assertNotNull(all);
+                all.performClick();
+                assertTrue(list.isItemChecked(0) && list.isItemChecked(1));
+                assertTrue(all.getText().toString().startsWith("Clear all"));
+                all.performClick();
+                assertFalse(list.isItemChecked(0) || list.isItemChecked(1));
+                all.performClick();
+                list.performItemClick(list.getChildAt(0),0,0L);
+                assertFalse(all.isChecked());
+                assertTrue(saved.get().isEmpty());
+                d.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            });
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+            assertEquals(Collections.singleton("fixture.reader"),saved.get());
+            activity.onActivity(a -> {
+                var d=AppPicker.show(a,names,saved.get(),saved::set);
+                var all=(CheckBox)find(d.getWindow().getDecorView(),"Select all apps");
+                all.performClick();
+                d.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+            });
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+            assertEquals(Collections.singleton("fixture.reader"),saved.get());
+            android.util.Log.i("AuraDeviceTest","Select all, clear, manual choice, save and cancel passed");
         }
     }
 
@@ -183,7 +294,7 @@ public class DeviceTest {
             awaitUi(() -> AuraAccessibility.get()!=null);
             activity.onActivity(a -> {
                 assertNotNull(AuraAccessibility.get());
-                a.startForegroundService(new Intent(a,TrackingService.class).setAction(TrackingService.START));
+                useIsland(a.island,"Start phone control");
             });
             awaitUi(() -> TrackingService.live!=null && TrackingService.live.sawCameraFrame());
             activity.onActivity(a -> {
@@ -191,9 +302,11 @@ public class DeviceTest {
                 AuraAccessibility.get().onInterrupt();
                 assertTrue(TrackingService.live.active());
                 assertFalse(AuraAccessibility.get().canAct()); // Dashboard is never an injection target.
-                TrackingService.live.togglePause();
+                var access=AuraAccessibility.get();
+                useIsland(access.control,"Pause");
                 assertFalse(TrackingService.live.active());
-                TrackingService.live.togglePause();
+                assertFalse(access.pointer.cursor.shown());
+                useIsland(access.control,"Resume");
                 assertTrue(TrackingService.live.active());
             });
             awaitUi(() -> TrackingService.live!=null && TrackingService.live.sawCameraFrame());
@@ -216,6 +329,24 @@ public class DeviceTest {
                     .putExtra("report",receiver);
             activity.onActivity(a -> a.startActivity(probe));
             awaitTarget(focused,1);
+            instrumentation.runOnMainSync(() -> {
+                var access=AuraAccessibility.get();
+                var live=TrackingService.live;
+                var motion=new Motion(Motion.Mode.HAND,null);
+                live.deliver(motion.update(0,new Signals.Hand(.62f,.36f,.8f,Signals.Pose.POINT),null));
+                CursorState cursor=access.pointer.cursor;
+                assertTrue(cursor.shown() && !cursor.parked());
+                float x=cursor.x,y=cursor.y;
+                live.deliver(motion.update(100,null,null));
+                assertTrue(cursor.parked());
+                assertFalse(access.perform(Motion.Action.TAP));
+                live.delayed();
+                assertTrue(cursor.parked());
+                assertEquals(x,cursor.x,.0001f);
+                assertEquals(y,cursor.y,.0001f);
+                assertTrue(access.control.header.getText().toString().contains("Waiting"));
+                android.util.Log.i("AuraDeviceTest","Missing hand and slow frame keep a non-clickable ring");
+            });
             replay(Motion.Action.TAP);
             awaitUi(() -> taps.get()==1);
             SystemClock.sleep(650);
@@ -242,7 +373,7 @@ public class DeviceTest {
             replay(Motion.Action.HOME);
             awaitUi(() -> AuraAccessibility.get().atHome());
             android.util.Log.i("AuraDeviceTest","Home reached the launcher");
-            instrumentation.runOnMainSync(() -> TrackingService.live.end("Stopped in emulator"));
+            instrumentation.runOnMainSync(() -> useIsland(AuraAccessibility.get().control,"Stop"));
             assertEquals(2,taps.get());
             assertEquals(1,spreads.get());
             assertEquals(1,scrolls.get());

@@ -344,4 +344,94 @@ public final class ControlTest {
         fit.add(SHUT,1200); fit.add(CENTER,1280);
         check(before>0 && fit.count==before+1);
     }
+
+    @Test public void parkedPointerKeepsAimButForgetsClick() {
+        var pointer=new CursorState();
+        var engine=warm(HAND);
+        var point=new Signals.Hand(.66f,.32f,.7f,POINT);
+        pointer.update(engine.update(600,point,null));
+        float x=pointer.x, y=pointer.y;
+        check(x>.6f && y<.4f && pointer.shown() && !pointer.parked());
+        engine.update(700,CLOSE,null);
+        pointer.update(engine.update(800,CLOSE,null));
+        check(pointer.canTap());
+        for (int t=900;t<12000;t+=100) {
+            pointer.update(engine.update(t,null,null));
+            check(pointer.parked() && !pointer.canTap() && pointer.live()==null);
+            check(pointer.x==x && pointer.y==y);
+        }
+        pointer.update(engine.update(12000,CLOSE,null));
+        check(!pointer.parked() && !pointer.canTap());
+        pointer.update(engine.update(12100,OPEN,null));
+        check(pointer.live()!=null && Math.abs(pointer.x-.5f)<.01f);
+    }
+    @Test public void repeatedEyeLossCannotReplayWink() {
+        var pointer=new CursorState();
+        var engine=warm(EYES);
+        pointer.update(engine.update(600,null,CENTER));
+        for (int t=700;t<6000;t+=300) {
+            pointer.update(engine.update(t,null,WINK));
+            pointer.update(engine.update(t+100,null,null));
+            check(pointer.parked() && !pointer.canTap());
+            pointer.update(engine.update(t+200,null,CENTER));
+            check(!pointer.parked() && !pointer.canTap());
+        }
+    }
+    @Test public void parkedPointerClearsAtSessionBoundary() {
+        var pointer=new CursorState();
+        check(!pointer.shown());
+        pointer.update(warm(HAND).update(600,new Signals.Hand(.7f,.3f,.8f,POINT),null));
+        pointer.park();
+        check(pointer.parked() && pointer.live()==null && !pointer.canTap());
+        pointer.update(null);
+        check(!pointer.shown() && !pointer.parked() && !pointer.canTap());
+        pointer.park();
+        check(pointer.x==.5f && pointer.y==.5f);
+    }
+    private Motion.Output at(int percent,float x,float y) {
+        var engine=new Motion(HAND,null);
+        engine.sensitivity(percent);
+        return engine.update(0,new Signals.Hand(.13f+x*.74f,.12f+y*.76f,.8f,POINT),null);
+    }
+    @Test public void sensitivityKeepsAllEdgesReachable() {
+        for (int percent=50;percent<=200;percent+=5) {
+            var a=at(percent,0,1);
+            var b=at(percent,1,0);
+            var c=at(percent,.5f,.5f);
+            check(a.x<.001f && a.y>.999f && b.x>.999f && b.y<.001f);
+            check(Math.abs(c.x-.5f)<.001f && Math.abs(c.y-.5f)<.001f);
+            float prior=0;
+            for (int i=0;i<=100;i++) {
+                var p=at(percent,i/100f,.5f);
+                check(p.x>=prior && p.x>=0 && p.x<=1);
+                prior=p.x;
+            }
+        }
+    }
+    @Test public void sensitivityMovesHandAndBothEyeModes() {
+        var fine=at(50,.6f,.4f); var normal=at(100,.6f,.4f); var fast=at(200,.6f,.4f);
+        check(fine.x<normal.x && normal.x<fast.x && fine.y>normal.y && normal.y>fast.y);
+        check(Math.abs(normal.x-.6f)<.001f && Math.abs(fast.x-.7f)<.001f);
+        check(at(0,.6f,.4f).x==fine.x && at(999,.6f,.4f).x==fast.x);
+        for (var mode:new Motion.Mode[]{EYES,HYBRID}) {
+            var engine=new Motion(mode,CAL);
+            var eye=gaze(-.015f,.001f);
+            float baseline=engine.update(0,null,eye).x;
+            engine.sensitivity(150);
+            check(engine.update(100,null,eye).x>baseline+.04f);
+        }
+    }
+    @Test public void sensitivityChangeDisarmsPinchWithoutChangingSwipes() {
+        var m=warm(HAND);
+        m.update(600,CLOSE,null);
+        m.sensitivity(180);
+        for (int t=700;t<1200;t+=100) eq(m.update(t,CLOSE,null).action,NONE);
+        for (int gain:new int[]{50,100,200}) {
+            m=new Motion(HAND,null);
+            m.sensitivity(gain);
+            for (int t=0;t<=400;t+=100) m.update(t,OPEN,null);
+            m.update(500,pose(TWO,.8f),null);
+            eq(m.update(620,new Signals.Hand(.33f,.5f,.8f,TWO),null).action,BACK);
+        }
+    }
 }

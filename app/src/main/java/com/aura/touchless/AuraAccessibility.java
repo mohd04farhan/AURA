@@ -29,8 +29,8 @@ public final class AuraAccessibility extends AccessibilityService {
 
     private TrackingService session;
     private WindowManager windows;
-    private Pointer pointer;
-    private LinearLayout control;
+    Pointer pointer;
+    ControlIsland control;
     private TextView status;
     private Button pause, mic;
     private final ArrayList<Button> shortcuts=new ArrayList<>();
@@ -56,6 +56,8 @@ public final class AuraAccessibility extends AccessibilityService {
         pendingUntil=0;
         pointer.setCursor(null);
         session.windowChanged();
+        control.expand(false);
+        updateStatus(idleReason(),!session.active());
     }
 
     boolean unlocked() {
@@ -101,12 +103,12 @@ public final class AuraAccessibility extends AccessibilityService {
         allowed=apps;
         windows=getSystemService(WindowManager.class);
         pointer=new Pointer(this);
-        control=stack(this,4);
-        control.setBackground(box(this,0xf50f1b2a,EDGE,16));
-        status=text(this,"AURA  •  Starting",12,MINT,true);
+        control=new ControlIsland(this,this::place);
+        shortcuts.add(control.header);
+        status=text(this,"Starting camera",13,MINT,true);
         status.setGravity(Gravity.CENTER);
         status.setMaxLines(2);
-        add(control,status,1);
+        add(control.panel,status,0);
         LinearLayout buttons=row(this);
         Button move=button(this,"↕",PANEL,v -> {
             atTop=!atTop;
@@ -114,30 +116,33 @@ public final class AuraAccessibility extends AccessibilityService {
         });
         move.setContentDescription("Move controls to opposite edge");
         part(buttons,move,1,0);
-        pause=button(this,"Pause",PANEL,v -> service.togglePause());
+        pause=button(this,"Pause",PANEL,v -> {
+            service.togglePause();
+            if (control!=null) control.expand(false);
+        });
         part(buttons,pause,1.65f,3);
         if (voice) {
-            mic=button(this,"Mic",PANEL,v -> service.listen());
+            mic=button(this,"Mic",PANEL,v -> { control.expand(false); service.listen(); });
             part(buttons,mic,1.15f,3);
         }
         part(buttons,button(this,"Stop",RED,v -> service.end("Tracking stopped")),1.4f,3);
-        add(control,buttons,3);
+        add(control.panel,buttons,8);
         LinearLayout nav=row(this);
         navKey(nav,"Back",Motion.Action.BACK);
         navKey(nav,"Home",Motion.Action.HOME);
         navKey(nav,"↑",Motion.Action.UP);
         navKey(nav,"↓",Motion.Action.DOWN);
         if (gaze) {
-            Button center=button(this,"Center",PANEL,v -> service.recenter());
+            Button center=button(this,"Center",PANEL,v -> { control.expand(false); service.recenter(); });
             center.setTextSize(13);
             part(nav,center,1.3f,3);
             shortcuts.add(center);
             navigation.add(center);
         }
-        add(control,nav,3);
+        add(control.panel,nav,4);
         for (int i=0;i<buttons.getChildCount();i++) shortcuts.add((Button)buttons.getChildAt(i));
         atTop=true;
-        var p=params(Math.min(getResources().getDisplayMetrics().widthPixels-dp(this,6),dp(this,gaze ? 336 : 294)),-2,true);
+        var p=params(control.width(),-2,true);
         p.gravity=Gravity.TOP|Gravity.CENTER_HORIZONTAL;
         p.y=dp(this,8);
         windows.addView(control,p);
@@ -169,20 +174,45 @@ public final class AuraAccessibility extends AccessibilityService {
         return false;
     }
 
+    @Override public void onConfigurationChanged(android.content.res.Configuration config) {
+        super.onConfigurationChanged(config);
+        place();
+    }
+
     private void place() {
+        if (control==null || control.getParent()==null) return;
         var p=(WindowManager.LayoutParams)control.getLayoutParams();
+        p.width=control.width();
         p.gravity=(atTop ? Gravity.TOP : Gravity.BOTTOM)|Gravity.CENTER_HORIZONTAL;
         windows.updateViewLayout(control,p);
     }
 
     void render(Motion.Output current, String message, boolean paused) {
         if (session==null) return;
-        pointer.setCursor(current);
+        pointer.setCursor(paused || !windowReady() ? null : current);
+        updateStatus(message,paused);
+    }
+
+    void waiting(String message,boolean park) {
+        if (session==null) return;
+        if (park && session.active() && canAct()) pointer.park();
+        else pointer.setCursor(null);
+        updateStatus(message,!session.active());
+    }
+
+    private void updateStatus(String message,boolean paused) {
         if (!message.contentEquals(status.getText())) status.setText(message);
         String next=paused ? "Resume" : "Pause";
         if (!next.contentEquals(pause.getText())) pause.setText(next);
         if (mic!=null) mic.setEnabled(!paused);
         boolean enabled=!paused && windowReady();
+        if (paused) control.state("Paused",AMBER);
+        else if (!enabled) control.state("Idle",MUTED);
+        else if (pointer.cursor.parked()) control.state("Waiting",AMBER);
+        else if (!pointer.cursor.shown()) control.state("Standby",MUTED);
+        else if (message.startsWith("Two fingers")) control.state("Slide",MINT);
+        else if (message.startsWith("Hold for Home")) control.state("Hold",AMBER);
+        else control.state("Live",MINT);
         for (Button b:navigation) if (b.isEnabled()!=enabled) {
             b.setEnabled(enabled);
             b.setAlpha(enabled ? 1f : .45f);
@@ -211,7 +241,7 @@ public final class AuraAccessibility extends AccessibilityService {
         bar.set(barAt[0],barAt[1],barAt[0]+control.getWidth(),barAt[1]+control.getHeight());
         bar.inset(-dp(this,4),-dp(this,4));
         if (tap) {
-            if (pointer.cursor==null || !pointer.cursor.visible) return false;
+            if (!pointer.cursor.canTap()) return false;
             float x=at[0]+pointer.px(), y=at[1]+pointer.py();
             if (bar.contains((int)x,(int)y)) {
                 boolean handled=shortcutAt(x,y);
@@ -284,8 +314,8 @@ public final class AuraAccessibility extends AccessibilityService {
     @Override public void onInterrupt() {
         // An interruption cancels feedback. Only unbind or destroy means access was lost.
         if (session!=null) {
-            pointer.setCursor(null);
             session.windowChanged();
+            if (session.active()) waiting("Reacquiring tracking",true);
         }
     }
     private void disconnect() {

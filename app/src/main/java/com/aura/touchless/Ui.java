@@ -100,7 +100,7 @@ final class Ui {
     static class Pointer extends View {
         final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
         final float density;
-        Motion.Output cursor;
+        final CursorState cursor=new CursorState();
         long flash;
         Pointer(Context c) {
             super(c);
@@ -108,31 +108,45 @@ final class Ui {
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
         void setCursor(Motion.Output value) {
-            if (cursor==null && value==null) return;
-            cursor=value;
-            if (value!=null && value.action==Motion.Action.TAP)
-                flash=android.os.SystemClock.elapsedRealtime()+220;
+            if (!cursor.shown() && value==null) return;
+            if (value!=null && !value.visible && cursor.parked()) return;
+            cursor.update(value);
+            if (cursor.live()==null) flash=0;
+            else if (cursor.canTap()) flash=android.os.SystemClock.elapsedRealtime()+220;
+            invalidate();
+        }
+        void park() {
+            if (cursor.parked()) return;
+            cursor.park();
+            flash=0;
             invalidate();
         }
         float px() { return Math.max(1,Math.min(getWidth()-2,cursor.x*getWidth())); }
         float py() { return Math.max(1,Math.min(getHeight()-2,cursor.y*getHeight())); }
         @Override protected void onDraw(Canvas canvas) {
-            if (cursor==null || !cursor.visible || getWidth()<=2 || getHeight()<=2) return;
+            if (!cursor.shown() || getWidth()<=2 || getHeight()<=2) return;
+            Motion.Output live=cursor.live();
             float x=px(), y=py(), radius=15*density;
-            int color=(cursor.pinched || android.os.SystemClock.elapsedRealtime()<flash) ? 0xff46ff91 : 0xff64e9ff;
+            int color=live==null ? AMBER : (live.pinched || android.os.SystemClock.elapsedRealtime()<flash)
+                    ? 0xff46ff91 : 0xff64e9ff;
             ink.setStyle(Paint.Style.FILL);
             ink.setColor(0x80112432);
             canvas.drawCircle(x,y,radius+density,ink);
             ink.setColor(color);
-            canvas.drawCircle(x,y,3*density,ink);
+            if (live!=null) canvas.drawCircle(x,y,3*density,ink);
             ink.setStyle(Paint.Style.STROKE);
             ink.setStrokeWidth(2*density);
+            if (live==null) {
+                // Broken outline also distinguishes loss of tracking without color.
+                for (int i=0;i<4;i++) canvas.drawArc(x-radius,y-radius,x+radius,y+radius,90*i+9,72,false,ink);
+                return;
+            }
             canvas.drawCircle(x,y,radius,ink);
-            if (cursor.progress>0) {
+            if (live.progress>0) {
                 float d=radius+4*density;
                 ink.setColor(AMBER);
                 ink.setStrokeWidth(3*density);
-                canvas.drawArc(x-d,y-d,x+d,y+d,-90,cursor.progress*360,false,ink);
+                canvas.drawArc(x-d,y-d,x+d,y+d,-90,live.progress*360,false,ink);
             }
         }
     }

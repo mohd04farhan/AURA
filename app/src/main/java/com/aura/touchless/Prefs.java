@@ -21,6 +21,21 @@ final class Prefs {
         return Motion.Mode.valueOf(data.getString("mode","HAND"));
     }
 
+    private static String sensitivityKey(Motion.Mode mode) {
+        return mode==Motion.Mode.HAND ? "handSensitivity" : "eyeSensitivity";
+    }
+    int sensitivity(Motion.Mode mode) {
+        return Motion.boundedSensitivity(data.getInt(sensitivityKey(mode),Motion.DEFAULT_SENSITIVITY));
+    }
+    void saveSensitivity(Motion.Mode mode,int percent) {
+        data.edit().putInt(sensitivityKey(mode),Motion.boundedSensitivity(percent)).apply();
+    }
+    Motion controller(Motion.Mode mode,Calibration calibration) {
+        Motion controller=new Motion(mode,calibration,gesturePause());
+        controller.sensitivity(sensitivity(mode));
+        return controller;
+    }
+
     boolean saver() { return data.getBoolean("saver",false); }
     boolean gesturePause() { return data.getBoolean("gesturePause",false); }
     boolean voice() { return data.getBoolean("voice",false); }

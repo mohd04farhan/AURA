@@ -41,7 +41,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
         mode=calibrate ? Motion.Mode.EYES : prefs.mode();
         Calibration cal=prefs.cal(rotation);
         if (calibrate || (mode!=Motion.Mode.HAND && cal==null)) fit=new Calibration.Fit();
-        else motion=new Motion(mode,cal,prefs.gesturePause());
+        else motion=prefs.controller(mode,cal);
         FrameLayout outer=new FrameLayout(this);
         outer.setBackgroundColor(BG);
         safeInsets(outer);
@@ -89,8 +89,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
     }
 
     @Override public void waiting(String message) {
-        board.setCursor(null);
-        if (motion!=null) motion.reset();
+        if (motion!=null) { motion.reset(); board.park(); }
         detail.setText(message);
     }
 
@@ -157,8 +156,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
     }
 
     @Override public void delayed() {
-        board.setCursor(null);
-        if (motion!=null) motion.reset();
+        if (motion!=null) { motion.reset(); board.park(); }
         if (fit!=null) fit.add(null,SystemClock.elapsedRealtime());
         detail.setText(R.string.delayed);
     }
@@ -179,6 +177,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
 
     @Override protected void onStop() {
         release();
+        board.setCursor(null);
         super.onStop();
     }
 

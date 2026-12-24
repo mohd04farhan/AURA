@@ -23,6 +23,8 @@ final class Motion {
     final Mode mode;
     final Calibration cal;
     private final boolean pauseGestures;
+    static final int MIN_SENSITIVITY=50, MAX_SENSITIVITY=200, DEFAULT_SENSITIVITY=100;
+    private float gain=1f;
     private long dt=40, poseLost=-1;
     private float lastGazeX, lastGazeY;
     private boolean gazeHistory;
@@ -45,6 +47,26 @@ final class Motion {
         this.mode=mode;
         this.cal=cal;
         if (mode!=Mode.HAND && cal==null) throw new IllegalArgumentException("Calibrate eyes first");
+    }
+
+    static int boundedSensitivity(int value) {
+        return Math.max(MIN_SENSITIVITY,Math.min(MAX_SENSITIVITY,value));
+    }
+
+    void sensitivity(int percent) {
+        float next=boundedSensitivity(percent)/100f;
+        if (gain==next) return;
+        gain=next;
+        reset();
+    }
+
+    // Lower sensitivity gives finer aiming near the center. Ramp up towards
+    // the edges so the entire display stays reachable even at 50 percent.
+    private float aim(float target) {
+        if (gain==1f) return clamp(target);
+        float d=clamp(target)*2-1;
+        float scale=gain<1f ? gain+(1f-gain)*d*d : gain;
+        return clamp(.5f+.5f*d*scale);
     }
 
     void reset() {
@@ -82,7 +104,7 @@ final class Motion {
     // A time-based filter responds consistently when the camera frame rate changes.
     // Only gaze needs a three-frame median to remove isolated landmark jumps.
     private void smooth(float tx,float ty) {
-        tx=clamp(tx); ty=clamp(ty);
+        tx=aim(tx); ty=aim(ty);
         boolean gaze=mode!=Mode.HAND;
         if (gaze) {
             float rawX=tx, rawY=ty;

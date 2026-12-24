@@ -96,7 +96,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
             end("Unlock phone and check camera and accessibility access.");
             return;
         }
-        motion=new Motion(prefs.mode(),prefs.cal(rotation),prefs.gesturePause());
+        motion=prefs.controller(prefs.mode(),prefs.cal(rotation));
         Set<String> allowed=prefs.selected();
         String home=Prefs.launcher(this);
         if (Guard.selectable(home)) allowed.add(home);
@@ -176,6 +176,10 @@ public final class TrackingService extends LifecycleService implements Vision.Li
         cancelVoice();
     }
 
+    void refreshSensitivity() {
+        if (motion!=null && !ending) motion.sensitivity(prefs.sensitivity(motion.mode));
+    }
+
     void hint(String s) {
         hint=s; hintUntil=now()+720;
     }
@@ -191,7 +195,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
         switched=now()+200;
         Calibration c=motion.mode==Motion.Mode.HAND ? null : prefs.cal(next);
         needsRotation=motion.mode!=Motion.Mode.HAND && c==null;
-        if (!needsRotation) motion=new Motion(motion.mode,c,prefs.gesturePause());
+        if (!needsRotation) motion=prefs.controller(motion.mode,c);
         access.render(null,needsRotation ? "Rotate back or recalibrate" : "Adjusting to rotation",false);
         return false;
     }
@@ -210,7 +214,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
         cameraState=message;
         center=null;
         motion.reset();
-        access.render(null,message,false);
+        access.waiting(message,!needsRotation && voice==null);
     }
 
     @Override public void delayed() {
@@ -219,7 +223,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
         motion.reset();
         delayed=true;
         lastFrame=now();
-        access.render(null,"Slow frame • waiting",false);
+        access.waiting("Slow frame • waiting",!needsRotation && voice==null && center==null);
     }
 
     @Override public void sample(long time, Signals.Hand hand, Signals.Eyes eyes) {
@@ -242,7 +246,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
                 Calibration c=center.apply(motion.cal);
                 if (c!=null) {
                     prefs.save(rotation,c);
-                    motion=new Motion(motion.mode,c,prefs.gesturePause());
+                    motion=prefs.controller(motion.mode,c);
                 }
                 center=null;
                 hint(c==null ? "Too much drift • recalibrate" : "Centered");

@@ -1,0 +1,88 @@
+package com.aura.touchless;
+
+import android.content.Context;
+import android.graphics.drawable.GradientDrawable;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.widget.Button;
+import android.widget.LinearLayout;
+
+import static com.aura.touchless.Ui.*;
+
+/** The same pill hosts Start on the dashboard and the live accessibility controls. */
+final class ControlIsland extends LinearLayout {
+    final Button header;
+    final LinearLayout panel;
+    private final Runnable resize;
+    private String title;
+    private int tint;
+    private boolean expanded;
+
+    ControlIsland(Context context,Runnable resize) {
+        super(context);
+        this.resize=resize;
+        setOrientation(VERTICAL);
+        setGravity(Gravity.CENTER_HORIZONTAL);
+        setBackground(box(context,0xff05090e,0xff354453,26));
+        setElevation(dp(context,6));
+        header=button(context,"",0x00000000,v -> expand(!expanded));
+        header.setSingleLine(true);
+        header.setTextSize(14);
+        header.setMinimumHeight(dp(context,48));
+        header.setEllipsize(TextUtils.TruncateAt.END);
+        int margin=dp(context,16);
+        header.setPadding(margin,0,margin,0);
+        header.setCompoundDrawablePadding(dp(context,4));
+        header.setGravity(Gravity.CENTER);
+        header.setBackground(box(context,0,0,24));
+        add(this,header,0);
+        panel=stack(context,0);
+        int pad=dp(context,10);
+        panel.setPadding(pad,0,pad,pad);
+        panel.setVisibility(GONE);
+        add(this,panel,0);
+        state("Ready",MINT);
+    }
+
+    int width() {
+        Context c=getContext();
+        int screen=c.getResources().getDisplayMetrics().widthPixels;
+        return Math.min(screen-dp(c,12),dp(c,expanded ? 344 : 186));
+    }
+
+    void state(String label,int color) {
+        if (label.equals(title) && color==tint) return;
+        title=label;
+        if (tint!=color) {
+            tint=color;
+            GradientDrawable dot=new GradientDrawable();
+            dot.setShape(GradientDrawable.OVAL);
+            dot.setColor(color);
+            int size=dp(getContext(),10);
+            dot.setSize(size,size);
+            header.setCompoundDrawablesRelativeWithIntrinsicBounds(dot,null,null,null);
+        }
+        updateHeader();
+    }
+
+    private void updateHeader() {
+        header.setText("AURA   "+title+(expanded ? "    ▴" : "    ▾"));
+        header.setContentDescription("AURA, "+title+(expanded ? ", collapse controls" : ", expand controls"));
+    }
+
+    boolean expanded() { return expanded; }
+
+    void expand(boolean value) {
+        if (value==expanded) return;
+        expanded=value;
+        panel.animate().cancel();
+        panel.setVisibility(expanded ? VISIBLE : GONE);
+        if (expanded) {
+            panel.setAlpha(0f);
+            panel.setTranslationY(-dp(getContext(),4));
+            panel.animate().alpha(1f).translationY(0f).setDuration(140).start();
+        }
+        updateHeader();
+        resize.run();
+    }
+}
