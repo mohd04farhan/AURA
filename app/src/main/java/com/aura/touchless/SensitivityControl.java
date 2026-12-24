@@ -68,7 +68,7 @@ final class SensitivityControl extends LinearLayout {
     }
 
     private void display(int percent) {
-        String label=(mode==Motion.Mode.HEAD ? "Head" : mode==Motion.Mode.AIR ? "Air mouse" : mode.manual() ? "Hand" : "Eye")+" sensitivity";
+        String label=(mode==Motion.Mode.TOUCH ? "Touch" : mode==Motion.Mode.HEAD ? "Head" : mode==Motion.Mode.AIR ? "Air mouse" : mode.manual() ? "Hand" : "Eye")+" sensitivity";
         value.setText(getContext().getString(R.string.aim_gain,label,percent));
         slider.setContentDescription(label+" "+percent+" percent");
         slider.setProgress((percent-Motion.MIN_SENSITIVITY)/STEP);

@@ -644,4 +644,145 @@ public final class ControlTest {
         eq(watch.check(14200,4400),StreamWatch.Decision.CLEAR);
         check(watch.reconnecting());
     }
+
+    @Test public void recoveredStreamSkipsUnnecessaryRebind() {
+        var watch=new StreamWatch();
+        watch.begin(0); watch.frame(30);
+        eq(watch.check(3500),StreamWatch.Decision.CLEAR);
+        check(watch.acceptsRecovery());
+        watch.frame(3810);
+        eq(watch.check(4200),StreamWatch.Decision.OK);
+        eq(watch.attempts(),0);
+        watch.fail(4300); watch.frame(4400);
+        check(!watch.acceptsRecovery());
+        eq(watch.check(5000),StreamWatch.Decision.RETRY);
+    }
+
+    @Test public void sustainedLoadAndRecoveryAffectOnlyBalancedPacing() {
+        var pace=new Telemetry.Pace();
+        for(int i=0;i<16;i++) pace.record(90);
+        check(pace.interval(SessionOptions.Speed.BALANCED,0,0)>90);
+        eq(pace.interval(SessionOptions.Speed.FAST,0,0),16);
+        for(int i=0;i<30;i++) pace.record(15);
+        eq(pace.interval(SessionOptions.Speed.BALANCED,0,0),29);
+        eq(pace.interval(SessionOptions.Speed.BALANCED,0,4),200);
+    }
+
+    @Test public void reportOmitsPausedTimeAndCountsLossOnce() {
+        Telemetry d=new Telemetry();
+        d.begin(0); d.frame(100,21,true,1,false); d.frame(200,45,false,2,true);
+        d.frame(300,24,false,1,false); d.late(); d.retry(); d.end(1000);
+        d.begin(5000); d.end(6000);
+        String report=d.report("HAND",9000);
+        check(report.contains("2 s camera") && report.contains("33% detected") &&
+                report.contains("30 ms mean") && report.contains("1 tracking gaps") &&
+                report.contains("1 camera retries") && report.contains("1 too late"));
+    }
+    private Signals.Hand shape(float f) {
+        var hand=pose(OTHER,.9f);
+        hand.shape=new float[9];
+        java.util.Arrays.fill(hand.shape,f);
+        return hand;
+    }
+    @Test public void learnedPosesRejectSimilarSamplesAndCorruptData() {
+        var t=new PoseBank.Trainer(0);
+        for(int i=0;i<40;i++) t.add(shape(.84f+i%2*.02f),i*70);
+        var bank=new PoseBank();
+        check(t.fit(shape(.86f).shape)==null);
+        bank.models[0]=PoseBank.decode(PoseBank.encode(t.fit(null)));
+        eq(bank.match(shape(.88f)),0);
+        eq(bank.match(OPEN),-1);
+        eq(bank.match(shape(1.5f)),-1);
+        bank.models[1]=shape(.87f).shape;
+        eq(bank.match(shape(.86f)),-1);
+        check(PoseBank.decode("NaN,1,1,1,1,1,1,1,1")==null);
+    }
+    @Test public void customHoldRequiresPointAndCannotRepeatOnLoss() {
+        var m=new Motion(HAND,null);
+        var h=shape(.9f);
+        m.options.poses.models[0]=h.shape;
+        m.options.assign(SessionOptions.Shortcut.SHAPE_A,"BACK");
+        for(int t=0;t<1200;t+=100) eq(m.update(t,h,null).action,NONE);
+        m.update(1200,OPEN,null);
+        for(int t=1300;t<3000;t+=100) eq(m.update(t,h,null).action,t==2200 ? BACK : NONE);
+        m.update(3000,null,null);
+        for(int t=3100;t<4600;t+=100) eq(m.update(t,h,null).action,NONE);
+    }
+    @Test public void facialActionsNeedNeutralHoldAndRelease() {
+        for(int s=0;s<2;s++) {
+            var m=new Motion(EYES,CAL);
+            m.options.assign(s==0 ? SessionOptions.Shortcut.SMILE : SessionOptions.Shortcut.BROW,"UP");
+            var e=gaze(0,0);
+            if(s==0) e.smile=.95f; else e.brow=.95f;
+            for(int t=0;t<1000;t+=100) eq(m.update(t,null,e).action,NONE);
+            for(int t=1000;t<1600;t+=100) m.update(t,null,CENTER);
+            for(int t=1600;t<2500;t+=100) eq(m.update(t,null,e).action,NONE);
+            eq(m.update(2500,null,CENTER).action,UP);
+            eq(m.update(2600,null,CENTER).action,NONE);
+        }
+    }
+    @Test public void ambiguousExpressionsAndBlinksCancel() {
+        var m=warm(EYES);
+        m.options.assign(SessionOptions.Shortcut.SMILE,"BACK");
+        var e=gaze(0,0); e.smile=.94f; e.brow=.91f;
+        for(int t=600;t<1200;t+=100) m.update(t,null,CENTER);
+        for(int t=1200;t<2100;t+=100) m.update(t,null,e);
+        eq(m.update(2100,null,CENTER).action,NONE);
+        e.brow=0;
+        for(int t=2200;t<3000;t+=100) m.update(t,null,e);
+        m.update(3000,null,SHUT);
+        eq(m.update(3100,null,CENTER).action,NONE);
+    }
+    @Test public void touchPlaneNeedsStableAimPushAndRetreat() {
+        Motion m=warm(TOUCH);
+        var forward=new Signals.Hand(.53f,.53f,.8f,POINT,0,.31f);
+        eq(m.update(600,forward,null).action,NONE);
+        var hit=m.update(700,forward,null);
+        eq(hit.action,TAP);
+        check(Math.abs(hit.x-.5f)<.001);
+        for(int t=800;t<1800;t+=100) eq(m.update(t,forward,null).action,NONE);
+        m.update(1800,null,null);
+        eq(m.update(1900,forward,null).action,NONE);
+        eq(m.update(2000,forward,null).action,NONE);
+    }
+    @Test public void scaleJumpWhileMovingCannotTap() {
+        var m=warm(TOUCH);
+        for(int t=600;t<1800;t+=100) eq(m.update(t,new Signals.Hand(.7f,.6f,.8f,POINT,0,.32f),null).action,NONE);
+    }
+    @Test public void eyeScrollToleratesDriftAndStopsInMiddle() {
+        var a=new AimAssist();
+        a.sample(0,.5f,.5f,false,true,true);
+        int count=0;
+        for(int t=100;t<2300;t+=100) {
+            var action=a.sample(t,.5f,t%200==0 ? .77f : .83f,false,true,true);
+            if(action!=NONE) { eq(action,DOWN); count++; }
+        }
+        eq(count,1);
+        for(int t=2300;t<4500;t+=100) eq(a.sample(t,.5f,.5f,false,true,true),NONE);
+    }
+    @Test public void voiceTapNeedsFreshSteadyAimAndIsSingleUse() {
+        eq(Motion.spoken("Tap here."),TAP);
+        eq(Motion.spoken("Do not click here"),NONE);
+        var a=new IntentGate.VoiceAim();
+        for(int t=0;t<=400;t+=100) a.sample(t,.5f,.5f,true);
+        eq(a.tap(500).action,TAP); check(a.tap(510)==null);
+        for(int t=600;t<=1100;t+=100) a.sample(t,.5f,.5f,true);
+        check(a.tap(1600)==null);
+        for(int t=1700;t<2300;t+=100) a.sample(t,.5f,.5f,true);
+        a.sample(2300,.1f,.2f,true); check(a.tap(2350)==null);
+    }
+    @Test public void handReachRequiresSeparatedCorners() {
+        Reach.Trainer t=new Reach.Trainer();
+        for(int i=0;i<25;i++) t.add(new Signals.Hand(.23f,.20f,.8f,POINT),i*80);
+        check(t.step==1 && t.result()==null);
+        for(int i=25;i<55;i++) t.add(new Signals.Hand(.75f,.8f,.8f,POINT),i*80);
+        Reach r=Reach.decode(t.result().encode());
+        check(Math.abs(r.x(.49f)-.5f)<.001 && r.y(.8f)==1);
+        check(Reach.decode("0,0,0.1,0.9")==Reach.DEFAULT);
+    }
+    @Test public void missedFramesCancelGestureWithoutLateFire() {
+        Motion m=warm(HAND);
+        eq(m.update(600,CLOSE,null).action,NONE);
+        for(int t=900;t<=1800;t+=100) eq(m.update(t,CLOSE,null).action,NONE);
+    }
 }

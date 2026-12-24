@@ -29,13 +29,14 @@ import static com.aura.touchless.Ui.*;
 
 /** Dashboard. System control is always started by an explicit action while visible. */
 public final class MainActivity extends ComponentActivity {
-    private static final int LIVE=11, PRACTICE=12, CALIBRATE=13, TYPE=14, TRAIN=15;
+    private static final int LIVE=11, PRACTICE=12, CALIBRATE=13, TYPE=14, TRAIN=15, DRAW=16, REACH=17, POSE_A=18, POSE_B=19;
     private final Handler ui=new Handler(Looper.getMainLooper());
-    private final Button[] modes=new Button[5], tabs=new Button[3];
+    private final Button[] modes=new Button[6], tabs=new Button[3];
     private final LinearLayout[] sections=new LinearLayout[3];
     private ScrollView scroll;
     private Orbit orbit;
-    private Button train,profiles;
+    private Button train,profiles,draw,reach,poseA,poseB,forgetReach;
+    private Switch eyeScroll;
     private Switch dwell,reading;
     private String profile;
     private Prefs prefs;
@@ -85,7 +86,7 @@ public final class MainActivity extends ComponentActivity {
         TextView brand=text(this,"AURA",24,WHITE,true);
         brand.setLetterSpacing(.14f);
         part(header,brand,1,10);
-        TextView badge=text(this,"V4   •   BETA",11,MINT,true);
+        TextView badge=text(this,"V5   •   BETA",11,MINT,true);
         badge.setLetterSpacing(.1f);
         header.addView(badge);
         badge.setBackground(box(this,0xff113234,0xff23514f,16));
@@ -122,7 +123,7 @@ public final class MainActivity extends ComponentActivity {
         summary.addView(orbit,dp(this,76),dp(this,76));
         add(hero,summary,0);
         LinearLayout selector=row(this), extra=row(this);
-        String[] labels={"Hand","Eyes","Hybrid","Head","Air mouse"};
+        String[] labels={"Hand","Eyes","Hybrid","Head","Air mouse","Touch"};
         for (int i=0;i<modes.length;i++) {
             Motion.Mode mode=Motion.Mode.values()[i];
             modes[i]=button(this,labels[i],BG,v -> {
@@ -143,6 +144,8 @@ public final class MainActivity extends ComponentActivity {
         add(hero,practice,12);
         typing=button(this,"Touchless typing pad",BG,v -> request(TYPE));
         add(hero,typing,8);
+        draw=button(this,"Air drawing",BG,v -> request(DRAW));
+        add(hero,draw,8);
         home=button(this,"Open Home screen",PANEL,v ->
                 startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
@@ -169,6 +172,24 @@ public final class MainActivity extends ComponentActivity {
         add(body,setup,10);
 
         body=sections[1];
+        add(body,heading("Personal controls"),20);
+        var learn=card();
+        reach=button(this,"Calibrate hand range",BG,v -> request(REACH));
+        forgetReach=button(this,"Reset hand range",BG,v -> {
+            prefs.data.edit().remove("reach"+Prefs.rotation(this)).apply();
+            toast("Standard range restored");
+        });
+        add(learn,reach,0); add(learn,forgetReach,6);
+        add(learn,text(this,"Point to two comfortable corners. Hand, Touch and drawing adapt to your reach in this orientation.",14,MUTED,false),6);
+        poseA=button(this,"My pose A",BG,v -> poseMenu(0));
+        poseB=button(this,"My pose B",BG,v -> poseMenu(1));
+        add(learn,poseA,16); add(learn,poseB,6);
+        add(learn,text(this,"Teach a distinct pose, then assign an action. In Hand or Air mouse, point first and hold the new shape for 0.9 seconds.",14,MUTED,false),6);
+        eyeScroll=option("Eye scroll","eyeScroll",prefs.options().eyeScroll);
+        add(learn,eyeScroll,12);
+        add(learn,text(this,"Eyes and Hybrid • start in the middle, then look near the top or bottom for 1.55 seconds. Return to center to stop.",14,MUTED,false),4);
+        add(learn,text(this,"Set smile and raised brows under Default gestures. Start neutral, hold for 0.8–2 seconds and relax. Practice first.",14,MUTED,false),12);
+        add(body,learn,10);
         add(body,heading("Hands-free actions"),20);
         var assists=card();
         dwell=option("Dwell click","dwell",prefs.options().dwell);
@@ -195,7 +216,7 @@ public final class MainActivity extends ComponentActivity {
         voice=option("One-command mic","voice",prefs.voice());
         add(options,text(this,"Camera performance",15,WHITE,true),0);
         add(options,speed,8);
-        add(options,text(this,"Balanced slows down when you leave the frame. Performance prioritizes response and uses more power.",14,MUTED,false),6);
+        add(options,text(this,"Balanced adapts to slow analysis and slows down when you leave the frame. Performance prioritizes response and uses more power.",14,MUTED,false),6);
         add(options,shortcuts,14);
         add(options,profiles,6);
         add(options,continuous,10);
@@ -206,7 +227,7 @@ public final class MainActivity extends ComponentActivity {
         add(options,gesturePause,14);
         add(options,text(this,"Off by default. Turn on to pause with an open palm or both eyes closed for 2.2 seconds.",14,MUTED,false),2);
         add(options,voice,14);
-        add(options,text(this,speech ? "Press Mic for a single offline command in English (India)." :
+        add(options,text(this,speech ? "Press Mic, aim steadily and say Tap here, or speak a navigation command in English (India)." :
                 "On-device speech recognition is unavailable on this phone.",14,MUTED,false),2);
         clear=button(this,"Clear eye calibration",BG,v -> {
             prefs.clearEyes(); refresh();
@@ -216,9 +237,17 @@ public final class MainActivity extends ComponentActivity {
         add(body,options,10);
 
         body=sections[2];
+        add(body,heading("Phone testing"),22);
+        var reports=card();
+        add(reports,button(this,"Last session report",BG,v -> report()),0);
+        add(reports,text(this,"Available after Pause or Stop. AURA saves one summary on this device, without images, words or app names.",14,MUTED,false),8);
+        add(body,reports,10);
         add(body,heading("Gesture guide"),22);
         LinearLayout guide=card();
         guide(guide,"Dynamic Island","Tap the black pill at the top for session controls. An amber broken ring means tracking is waiting. It cannot tap.");
+        guide(guide,"Touch","Keep thumb apart. Aim with one finger for 0.4 seconds, then move the hand toward the camera and pull back. This mode uses apparent hand size and only supports pointing and tapping.");
+        guide(guide,"Air drawing","Point, pinch and move to draw. Release to lift. Save an ink-only PNG before closing or rotating.");
+        guide(guide,"Personal gestures","In Tune, teach a hand shape and assign its action. Smile or raise your brows in Eyes, Head or Hybrid with hands lowered. Keep both eyes open and relax to confirm.");
         guide(guide,"Air mouse","Move your index finger to move the pointer relatively. Open your palm while repositioning your hand. Pinch to click.");
         guide(guide,"Head","Calibrate by gently pointing your nose toward each target. Turn to aim and wink for 0.5–1 second to tap. You can enable Dwell in Tune.");
         guide(guide,"Assistant","Open the pill in a chosen app. Tap Assistant for system media controls, volume and reading shortcuts. Availability depends on your player.");
@@ -229,10 +258,42 @@ public final class MainActivity extends ComponentActivity {
         guide(guide,"Zoom","Hold two fingers upright and spread them apart or bring them together. Keep their midpoint steady. Zoom works in supported apps.");
         guide(guide,"Home & pause","By default, hold a fist for about 1 second for Home. You can also use Back, Home, ↑ and ↓ in the island in a chosen app. Use Pause to turn the camera off.");
         guide(guide,"Eyes & hybrid","Keep the phone still. In Eyes mode, close one eye for 0.5–1 second and reopen to tap. Wink on the extra keys for navigation. In Hybrid, look and pinch. If aim drifts, press Center in the island and look at the center dot.");
-        guide(guide,"Voice","Press Mic and say Home, Back, Recent apps, Scroll up, Scroll down, Zoom in, Zoom out, Pause or Stop.");
+        guide(guide,"Voice","Press Mic. Hold your aim still and say Tap here, or say Home, Back, Recent apps, Scroll up, Scroll down, Zoom in, Zoom out, Pause or Stop.");
         guide(guide,"End a session","Use Stop in the island or notification. Tap ↕ to move the pill. Screen lock ends tracking. Eye mode needs calibration for each orientation.");
         add(body,guide,10);
-        add(body,text(this,"Front camera processing stays on this phone. Only preferences, selected apps and calibration numbers are saved.",13,MUTED,false),18);
+        add(body,text(this,"Front camera processing stays on this phone. Local settings, learned measurements and the last session summary stay on this device.",13,MUTED,false),18);
+    }
+
+    private void report() {
+        String value=prefs.data.getString("lastReport",null);
+        var dialog=new AlertDialog.Builder(this).setTitle("Last session report")
+                .setMessage(value==null ? "Pause or stop phone control to see its report." : value)
+                .setNegativeButton("Close",null);
+        if(value!=null) dialog.setPositiveButton("Copy",(d,i) ->
+                getSystemService(android.content.ClipboardManager.class).setPrimaryClip(
+                        android.content.ClipData.newPlainText("AURA report",value)))
+                .setNeutralButton("Delete",(d,i) -> prefs.data.edit().remove("lastReport").apply());
+        dialog.show();
+    }
+
+    private void poseMenu(int slot) {
+        var key=slot==0 ? SessionOptions.Shortcut.SHAPE_A : SessionOptions.Shortcut.SHAPE_B;
+        var config=prefs.options();
+        boolean trained=config.poses.models[slot]!=null;
+        new AlertDialog.Builder(this).setTitle(key.label+" · "+(trained ? SessionOptions.name(config.get(key)) : "Not trained"))
+                .setItems(new String[]{"Learn pose","Assign action","Forget pose"},(d,i) -> {
+                    if(i==0) request(slot==0 ? POSE_A : POSE_B);
+                    else if(i==1) {
+                        if(!trained) { toast("Learn this pose first"); return; }
+                        profile=null; assign(key);
+                    } else {
+                        forgetPose(slot,key); toast("Pose and assignments cleared");
+                    }
+                }).setNegativeButton("Close",null).show();
+    }
+
+    private void forgetPose(int slot,SessionOptions.Shortcut key) {
+        prefs.clearPose(slot,key);
     }
 
     private void selectTab(int index) {
@@ -295,6 +356,7 @@ public final class MainActivity extends ComponentActivity {
             modes[i].setEnabled(idle);
         }
         String guide=switch (mode) {
+            case TOUCH -> "Hold your aim steady, then push toward the camera to tap.";
             case HAND -> "Point with your index finger and pinch to tap.";
             case AIR -> "Move your index finger. Open your palm to reposition.";
             case HEAD -> "Turn gently to aim. Wink or use Dwell to tap.";
@@ -311,13 +373,15 @@ public final class MainActivity extends ComponentActivity {
         practice.setEnabled(idle);
         typing.setVisibility(running ? View.GONE : View.VISIBLE);
         typing.setEnabled(idle);
+        draw.setVisibility(running ? View.GONE : View.VISIBLE);
+        draw.setEnabled(idle);
         home.setVisibility(running && service.active() ? View.VISIBLE : View.GONE);
         boolean enabled=AuraAccessibility.get()!=null;
         int count=prefs.selected().size();
         scope.setText(getResources().getQuantityString(R.plurals.allowed_apps,count,count));
         permissions.setText(enabled ? "Accessibility connected" : "Accessibility off  •  Practice still works");
         permissions.setTextColor(enabled ? MINT : AMBER);
-        for (View v:new View[]{accessibility,choose,speed,shortcuts,profiles,train,dwell,reading,continuous,autoCenter,gesturePause,clear}) v.setEnabled(idle);
+        for (View v:new View[]{accessibility,choose,speed,shortcuts,profiles,train,reach,forgetReach,poseA,poseB,eyeScroll,dwell,reading,continuous,autoCenter,gesturePause,clear}) v.setEnabled(idle);
         voice.setEnabled(idle && speech);
     }
 
@@ -389,7 +453,7 @@ public final class MainActivity extends ComponentActivity {
 
     private void explain() {
         new AlertDialog.Builder(this).setTitle("Allow touchless input?")
-                .setMessage("AURA uses Accessibility to identify the foreground app, show a cursor and perform gestures such as taps and Home. It does not request screen contents. Enable AURA 4 only if you want this access. You can turn it off here at any time.")
+                .setMessage("AURA uses Accessibility to identify the foreground app, show a cursor and perform gestures such as taps and Home. It does not request screen contents. Enable AURA 5 only if you want this access. You can turn it off here at any time.")
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Open settings",(d,i) -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
                 .show();
@@ -405,7 +469,7 @@ public final class MainActivity extends ComponentActivity {
 
     private void request(int kind) {
         if (TrackingService.live!=null) return;
-        if (kind!=TRAIN && kind!=CALIBRATE && !prefs.mode().manual() && prefs.cal(Prefs.rotation(this))==null) {
+        if (kind<TRAIN && kind!=CALIBRATE && !prefs.mode().manual() && prefs.cal(Prefs.rotation(this))==null) {
             request(CALIBRATE); return;
         }
         ArrayList<String> missing=new ArrayList<>();
@@ -422,7 +486,7 @@ public final class MainActivity extends ComponentActivity {
 
     @Override public void onRequestPermissionsResult(int code,String[] names,int[] results) {
         super.onRequestPermissionsResult(code,names,results);
-        if (code!=LIVE && code!=PRACTICE && code!=CALIBRATE && code!=TYPE && code!=TRAIN) return;
+        if (code<LIVE || code>POSE_B) return;
         if (results.length==0) return;
         for (int result:results) if (result!=PackageManager.PERMISSION_GRANTED) {
             new AlertDialog.Builder(this).setTitle("Permission missing")
@@ -442,7 +506,9 @@ public final class MainActivity extends ComponentActivity {
             toast("Permissions saved. Tap again when ready."); return;
         }
         if (kind!=LIVE) {
-            startActivity(new Intent(this,PracticeActivity.class).putExtra("calibrate",kind==CALIBRATE).putExtra("typing",kind==TYPE).putExtra("train",kind==TRAIN));
+            startActivity(new Intent(this,PracticeActivity.class).putExtra("calibrate",kind==CALIBRATE).putExtra("typing",kind==TYPE).putExtra("train",kind==TRAIN)
+                    .putExtra("draw",kind==DRAW).putExtra("reach",kind==REACH)
+                    .putExtra("pose",kind>=POSE_A ? kind-POSE_A : -1));
             return;
         }
         if (AuraAccessibility.get()==null) { explain(); return; }

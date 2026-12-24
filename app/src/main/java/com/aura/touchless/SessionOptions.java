@@ -22,7 +22,9 @@ final class SessionOptions {
     enum Shortcut {
         LEFT("Two fingers left",Action.BACK),
         RIGHT("Two fingers right",Action.RECENTS),
-        FIST("Closed fist",Action.HOME);
+        FIST("Closed fist",Action.HOME),
+        SHAPE_A("My pose A",Action.NONE), SHAPE_B("My pose B",Action.NONE),
+        SMILE("Smile",Action.NONE), BROW("Raised brows",Action.NONE);
         final String label;
         final Action standard;
         Shortcut(String label,Action action) { this.label=label; standard=action; }
@@ -38,7 +40,10 @@ final class SessionOptions {
         };
     }
     private final Action[] map=new Action[Shortcut.values().length];
-    boolean continuous, dwell, reading;
+    boolean continuous, dwell, reading, eyeScroll;
+    final PoseBank poses=new PoseBank();
+    boolean expressions() { return get(Shortcut.SMILE)!=Action.NONE || get(Shortcut.BROW)!=Action.NONE; }
+    Reach reach=Reach.DEFAULT;
     PinchModel pinch=PinchModel.DEFAULT;
     SessionOptions() {
         for (Shortcut key:Shortcut.values()) map[key.ordinal()]=key.standard;

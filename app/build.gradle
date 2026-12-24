@@ -4,15 +4,15 @@ android {
     namespace 'com.aura.touchless'
     compileSdk 35
     defaultConfig {
-        // Keep V2.1 and earlier releases installed while this debug build is evaluated.
-        applicationId 'com.aura.touchless.v40'
+        // Keep V4 and earlier releases installed while this debug build is evaluated.
+        applicationId 'com.aura.touchless.v50'
         testApplicationId 'dev.aura.controltest'
         // MediaPipe 0.10.21 lacks a 64-bit x86 task library. Keep CameraX and Tasks on the same ABI.
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
         minSdk 26
         targetSdk 35
-        versionCode 40
-        versionName '4.0-beta1'
+        versionCode 50
+        versionName '5.0-beta1'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     compileOptions {

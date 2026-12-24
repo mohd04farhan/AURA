@@ -25,6 +25,24 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
     private Motion motion;
     private Calibration.Fit fit;
     private PinchModel.Trainer trainer;
+    private PoseBank.Trainer poses;
+    private Reach.Trainer reach;
+    private Sketch sketch;
+    private final androidx.activity.result.ActivityResultLauncher<String> save=registerForActivityResult(
+            new androidx.activity.result.contract.ActivityResultContracts.CreateDocument("image/png"),uri -> {
+                if(uri==null || sketch==null || sketch.strokes.isEmpty()) return;
+                var bitmap=sketch.bitmap(board.getWidth(),board.getHeight());
+                new Thread(() -> {
+                    boolean ok=false;
+                    try(var out=getContentResolver().openOutputStream(uri)) {
+                        ok=out!=null && bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);
+                    } catch(java.io.IOException | RuntimeException ignored) {}
+                    finally { bitmap.recycle(); }
+                    boolean success=ok;
+                    runOnUiThread(() -> Toast.makeText(getApplicationContext(),
+                            success ? "Drawing saved" : "Could not save drawing",Toast.LENGTH_SHORT).show());
+                },"save-ink").start();
+            });
     private PreviewView camera;
     private Board board;
     private TypingPad pad;
@@ -42,11 +60,15 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
         rotation=Prefs.rotation(this);
         boolean calibrate=getIntent().getBooleanExtra("calibrate",false);
         if (getIntent().getBooleanExtra("train",false)) trainer=new PinchModel.Trainer();
-        mode=trainer!=null ? Motion.Mode.HAND : calibrate && prefs.mode()!=Motion.Mode.HEAD ? Motion.Mode.EYES : prefs.mode();
+        int slot=getIntent().getIntExtra("pose",-1);
+        if(slot==0 || slot==1) poses=new PoseBank.Trainer(slot);
+        if(getIntent().getBooleanExtra("reach",false)) reach=new Reach.Trainer();
+        if(getIntent().getBooleanExtra("draw",false)) sketch=new Sketch();
+        mode=trainer!=null || poses!=null || reach!=null || sketch!=null ? Motion.Mode.HAND : calibrate && prefs.mode()!=Motion.Mode.HEAD ? Motion.Mode.EYES : prefs.mode();
         Calibration cal=prefs.cal(rotation);
         if (calibrate || (!mode.manual() && cal==null)) fit=new Calibration.Fit();
         else motion=prefs.controller(mode,cal);
-        if (motion!=null && getIntent().getBooleanExtra("typing",false)) motion.options.reading=false;
+        if (motion!=null && getIntent().getBooleanExtra("typing",false)) { motion.options.reading=false; motion.options.eyeScroll=false; }
         FrameLayout outer=new FrameLayout(this);
         outer.setBackgroundColor(BG);
         safeInsets(outer);
@@ -66,7 +88,22 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
             content.addView(pad,bounds);
         }
         board=new Board();
-        content.addView(board);
+        if(sketch==null) content.addView(board);
+        else {
+            var canvasArea=new FrameLayout.LayoutParams(-1,-1);
+            canvasArea.setMargins(0,dp(this,100),0,dp(this,76));
+            content.addView(board,canvasArea);
+            var tools=row(this);
+            part(tools,button(this,"Undo",PANEL,v -> { sketch.undo(); board.invalidate(); }),1,0);
+            part(tools,button(this,"Clear",PANEL,v -> { sketch.clear(); board.invalidate(); }),1,4);
+            part(tools,button(this,"Save",MINT,v -> {
+                if(!sketch.strokes.isEmpty()) save.launch("AURA-drawing.png");
+                else Toast.makeText(this,"Draw a stroke first",Toast.LENGTH_SHORT).show();
+            }),1,4);
+            var toolsArea=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);
+            toolsArea.setMargins(dp(this,8),0,dp(this,104),dp(this,12));
+            content.addView(tools,toolsArea);
+        }
         LinearLayout panel=stack(this,12);
         panel.setBackground(box(this,0xee101d2d,EDGE,16));
         status=text(this,fit==null ? "Practice" : mode==Motion.Mode.HEAD ? "Head calibration" : "Eye calibration",17,MINT,true);
@@ -101,6 +138,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
     }
 
     @Override public void waiting(String message) {
+        if(sketch!=null) sketch.lift();
         if (motion!=null) { motion.reset(); board.park(); }
         detail.setText(message);
     }
@@ -114,6 +152,45 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
         lastFrame=time;
         if (rotation!=Prefs.rotation(this)) {
             recreate();
+            return;
+        }
+        if(sketch!=null) {
+            var cursor=sketch.sample(time,hand,motion.options.pinch,motion.options.reach);
+            board.setCursor(cursor);
+            status.setText("Air drawing");
+            detail.setText(cursor.label);
+            return;
+        }
+        if(poses!=null) {
+            int slot=poses.slot;
+            if(poses.add(hand,time)) {
+                float[] model=poses.fit(motion.options.poses.models[1-slot]);
+                if(model==null) { failed("Overlapping or unsteady pose. Try a different shape."); return; }
+                prefs.clearPose(slot,slot==0 ? SessionOptions.Shortcut.SHAPE_A : SessionOptions.Shortcut.SHAPE_B);
+                prefs.data.edit().putString("pose"+slot,PoseBank.encode(model)).apply();
+                Toast.makeText(this,"Pose saved. Open Tune and assign an action.",Toast.LENGTH_LONG).show();
+                finish(); return;
+            }
+            status.setText(slot==0 ? "Learn pose A" : "Learn pose B");
+            detail.setText(PoseBank.usable(hand) ? getString(R.string.training_count,poses.count,PoseBank.N)
+                    : "Try three fingers up or pinky only. Keep thumb apart.");
+            return;
+        }
+        if(reach!=null) {
+            if(reach.add(hand,time)) {
+                Reach r=reach.result();
+                if(r==null) { failed("Use a wider reach and keep your hand steady."); return; }
+                prefs.data.edit().putString("reach"+rotation,r.encode()).apply();
+                Toast.makeText(this,"Hand range saved",Toast.LENGTH_SHORT).show();
+                finish(); return;
+            }
+            status.setText(reach.step==0 ? "Point toward the upper left" : "Point toward the lower right");
+            detail.setText(getString(R.string.training_count,reach.count,Reach.Trainer.N));
+            var panel=(LinearLayout)status.getParent();
+            var lp=(FrameLayout.LayoutParams)panel.getLayoutParams();
+            int edge=reach.step==0 ? Gravity.BOTTOM : Gravity.TOP;
+            if(lp.gravity!=edge) { lp.gravity=edge; lp.bottomMargin=dp(this,78); panel.setLayoutParams(lp); }
+            board.invalidate();
             return;
         }
         if (trainer!=null) {
@@ -184,6 +261,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
     }
 
     @Override public void delayed() {
+        if(sketch!=null) sketch.lift();
         if (motion!=null) { motion.reset(); board.park(); }
         if (fit!=null) fit.add(null,SystemClock.elapsedRealtime());
         detail.setText(R.string.delayed);
@@ -199,6 +277,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
 
     private void release() {
 
+        if(sketch!=null) sketch.lift();
         if (vision!=null) vision.close();
         vision=null;
     }
@@ -213,6 +292,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
         final float[][] positions={{.5f,.5f},{.25f,.39f},{.73f,.6f},{.25f,.71f},{.76f,.36f}};
         Board() { super(PracticeActivity.this); }
         float[] target() {
+            if(reach!=null) return Reach.TARGETS[Math.min(1,reach.step)];
             return fit==null ? positions[hits%positions.length] : Calibration.TARGETS[Math.min(fit.step,Calibration.TARGETS.length-1)];
         }
         boolean hit() {
@@ -220,7 +300,8 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
             return Math.hypot(px()-point[0]*getWidth(),py()-point[1]*getHeight())<37*density;
         }
         @Override protected void onDraw(Canvas c) {
-            if (pad!=null || trainer!=null) { super.onDraw(c); return; }
+            if(sketch!=null) { sketch.draw(c,getWidth(),getHeight()); super.onDraw(c); return; }
+            if (pad!=null || trainer!=null || poses!=null) { super.onDraw(c); return; }
             var point=target();
             float x=point[0]*getWidth(), y=point[1]*getHeight();
             float r=(fit==null ? 37 : 22)*density;

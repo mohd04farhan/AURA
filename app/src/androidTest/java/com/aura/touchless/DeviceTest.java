@@ -127,12 +127,63 @@ public class DeviceTest {
         }
     }
 
+    @Test public void personalControlsAreOptInAndPersist() {
+        var prefs=new Prefs(app);
+        try(var activity=ActivityScenario.launch(MainActivity.class)) {
+            activity.onActivity(a -> {
+                View root=a.findViewById(android.R.id.content);
+                assertTrue(find(root,"Touch").performClick());
+                assertEquals(Motion.Mode.TOUCH,prefs.mode());
+                assertTrue(find(root,"Air drawing").isShown());
+                assertTrue(find(root,"Tune").performClick());
+                assertTrue(find(root,"My pose A").isShown());
+                assertTrue(find(root,"My pose B").isShown());
+                assertTrue(find(root,"Calibrate hand range").isShown());
+                assertFalse(prefs.options().eyeScroll);
+                assertFalse(prefs.expressions());
+                find(root,"Eye scroll").performClick();
+                assertTrue(new Prefs(a).options().eyeScroll);
+                var key=SessionOptions.Shortcut.SHAPE_A;
+                prefs.data.edit().putString("pose0","1,1,1,1,1,1,1,1,1")
+                        .putString(Prefs.assignment("fixture.reader",key),"UP").apply();
+                assertNotNull(prefs.options().poses.models[0]);
+                prefs.clearPose(0,key);
+                assertNull(prefs.options().poses.models[0]);
+                assertEquals(Motion.Action.NONE,prefs.options("fixture.reader").get(key));
+                find(root,"Guide").performClick();
+                assertTrue(find(root,"Last session report").isShown());
+            });
+        } finally {
+            prefs.data.edit().remove("mode").remove("eyeScroll").apply();
+            prefs.clearPose(0,SessionOptions.Shortcut.SHAPE_A);
+        }
+    }
+
+    @Test public void airInkExportsOnlyStrokesAndLossLiftsPen() {
+        var s=new Sketch();
+        var p=PinchModel.DEFAULT;
+        var r=Reach.DEFAULT;
+        var open=new Signals.Hand(.5f,.5f,.9f,Signals.Pose.POINT);
+        var closed=new Signals.Hand(.5f,.5f,.15f,Signals.Pose.POINT);
+        s.sample(100,open,p,r); s.sample(200,closed,p,r);
+        s.sample(300,null,p,r); s.sample(400,closed,p,r);
+        assertEquals(1,s.strokes.size());
+        Bitmap b=s.bitmap(200,200);
+        assertEquals(Ui.BG,b.getPixel(5,5));
+        assertNotEquals(Ui.BG,b.getPixel(100,100));
+        b.recycle();
+        s.undo(); assertTrue(s.strokes.isEmpty());
+        s.sample(500,open,p,r); s.sample(600,closed,p,r);
+        assertFalse(s.strokes.isEmpty());
+        s.clear(); assertTrue(s.strokes.isEmpty());
+    }
+
     @Test public void dashboardOpensIdle() {
         try (var activity=ActivityScenario.launch(MainActivity.class)) {
             activity.onActivity(a -> {
                 assertNull(TrackingService.live);
                 assertNotNull(a.findViewById(android.R.id.content));
-                assertEquals("com.aura.touchless.v40",a.getPackageName());
+                assertEquals("com.aura.touchless.v50",a.getPackageName());
                 assertTrue(a.island.header.isShown());
                 assertFalse(a.island.expanded());
                 assertFalse(find(a.island,"Start phone control").isShown());
@@ -271,16 +322,22 @@ public class DeviceTest {
         } finally { hand.close(); }
         var face=FaceLandmarker.createFromOptions(app,FaceLandmarker.FaceLandmarkerOptions.builder()
                 .setBaseOptions(BaseOptions.builder().setModelAssetPath("face_landmarker.task").build())
-                .setNumFaces(1).setRunningMode(RunningMode.IMAGE).build());
+                .setNumFaces(1).setOutputFaceBlendshapes(true).setRunningMode(RunningMode.IMAGE).build());
         Bitmap b=photo("portrait");
         float aspect=(float)b.getHeight()/b.getWidth();
         var image=new BitmapImageBuilder(b).build();
         try {
-            var detections=face.detect(image).faceLandmarks();
+            var detected=face.detect(image);
+            var detections=detected.faceLandmarks();
             assertFalse(detections.isEmpty());
             Signals.Eyes eyes=Signals.eyes(Vision.coords(detections.get(0),aspect));
             assertNotNull(eyes);
             assertTrue(eyes.usable());
+            var categories=detected.faceBlendshapes().get().get(0);
+            Vision.expressions(eyes,categories);
+            assertTrue(categories.stream().anyMatch(c -> "mouthSmileLeft".equals(c.categoryName())));
+            assertTrue(categories.stream().anyMatch(c -> "browInnerUp".equals(c.categoryName())));
+            assertTrue(eyes.smile>=0 && eyes.brow>=0);
             var head=Signals.head(Vision.coords(detections.get(0),aspect));
             assertNotNull(head);
             assertTrue(head.usable());
@@ -493,6 +550,7 @@ public class DeviceTest {
             assertEquals(1,scrolls.get());
             assertEquals(1,reverse.get());
             awaitUi(() -> TrackingService.live==null);
+            assertTrue(prefs.data.getString("lastReport","").contains("camera retries"));
         } finally {
             instrumentation.runOnMainSync(() -> {
                 if (TrackingService.live!=null) TrackingService.live.end("Test cleanup");

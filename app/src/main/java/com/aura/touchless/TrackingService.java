@@ -37,6 +37,12 @@ public final class TrackingService extends LifecycleService implements Vision.Li
     private Motion motion;
     private Prefs prefs;
     private Voice voice;
+    private final IntentGate.VoiceAim spokenAim=new IntentGate.VoiceAim();
+    private final Telemetry report=new Telemetry();
+    private void saveReport() {
+        if(prefs!=null && motion!=null)
+            prefs.data.edit().putString("lastReport",report.report(motion.mode.name(),now())).apply();
+    }
     private boolean paused, ending, voiceEnabled;
     private long lastFrame, pauseAt, voiceAt, hintUntil, switched, centeredAt, statsAt;
     private String stats="", pauseReason="Paused", cameraState;
@@ -124,13 +130,19 @@ public final class TrackingService extends LifecycleService implements Vision.Li
         returning.reset();
         delayed=false; cameraState=null; lastFrame=0; fps=0; switched=now(); statsAt=0;
         stats=""; hintUntil=0; center=null;
+        report.begin(now());
         vision=new Vision(this,motion.mode,prefs.speed(),this);
         vision.start(this,null,rotation);
         access.render(null,"AURA  •  Starting",false);
     }
 
     private void stopCamera() {
-        if (vision!=null) vision.close();
+        if (vision!=null) {
+            for(int i=0;i<vision.retries;i++) report.retry();
+            report.end(now());
+            saveReport();
+            vision.close();
+        }
         vision=null; center=null;
         cancelVoice();
         if (motion!=null) motion.reset();
@@ -177,7 +189,8 @@ public final class TrackingService extends LifecycleService implements Vision.Li
 
     private Boolean readingOverride;
     void toggleReading() {
-        readingOverride=!motion.options.reading;
+        readingOverride=!motion.reading();
+        motion.options.eyeScroll=false;
         motion.options.reading=readingOverride;
         motion.reset();
         hint(readingOverride ? "Reading on" : "Reading off");
@@ -186,7 +199,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
     void useProfile(String pkg) {
         profile=pkg;
         motion.options=prefs.options(pkg);
-        if (readingOverride!=null) motion.options.reading=readingOverride;
+        if (readingOverride!=null) { motion.options.reading=readingOverride; motion.options.eyeScroll=false; }
     }
 
     void windowChanged() {
@@ -236,7 +249,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
 
     @Override public void waiting(String message) {
         if (!active()) return;
-        cameraState=message;
+        cameraState=message; spokenAim.reset(); fps=0; lastFrame=0;
         returning.reset();
         center=null;
         motion.reset();
@@ -248,7 +261,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
         cameraState=null;
         motion.reset();
         returning.reset();
-        delayed=true;
+        delayed=true; spokenAim.reset(); report.late();
         lastFrame=now();
         access.waiting("Slow frame • waiting",!needsRotation && voice==null && center==null);
     }
@@ -265,7 +278,9 @@ public final class TrackingService extends LifecycleService implements Vision.Li
         }
         age=(int)Math.max(0,now()-time);
         lastFrame=time;
-        measurements.add(motion.mode.manual() ? hand!=null : eyes!=null,age);
+        boolean valid=motion.mode.manual() ? hand!=null : eyes!=null;
+        measurements.add(valid,age);
+        report.frame(time,age,valid,vision.heat,vision.limited);
         if (time>=statsAt) {
             statsAt=time+850;
             stats=fps>0 ? "\n"+diagnostic() : "";
@@ -303,8 +318,18 @@ public final class TrackingService extends LifecycleService implements Vision.Li
             access.render(null,access.idleReason(),false);
             return;
         }
-        motion.blockReading=motion.options.reading && access.blockReading(now());
-        deliver(motion.update(time,hand,eyes));
+        motion.blockReading=motion.reading() && access.blockReading(now());
+        motion.aimingOnly=voice!=null;
+        Motion.Output out=motion.update(time,hand,eyes);
+        if(voice!=null) {
+            // Keep aiming while listening but never dispatch a simultaneous camera action.
+            spokenAim.sample(time,out.x,out.y,time>=voiceAt && motion.stableAim(hand,eyes)
+                    && out.action==Motion.Action.NONE && out.progress==0 && !access.blockReading(now()));
+            access.render(out.visible ? new Motion.Output(out.x,out.y,0,true,false,"Aim",Motion.Action.NONE) : null,
+                    "Listening • aim and say Tap here",false);
+            return;
+        }
+        deliver(out);
     }
 
     void deliver(Motion.Output out) {
@@ -323,6 +348,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
     void listen() {
         if (!active() || !voiceEnabled || voice!=null || center!=null) return;
         voiceAt=now();
+        spokenAim.reset();
         motion.reset();
         voice=new Voice();
         voice.start(this,action -> {
@@ -332,12 +358,18 @@ public final class TrackingService extends LifecycleService implements Vision.Li
             if (!active()) return;
             if (action==Motion.Action.STOP) end("Tracking stopped");
             else if (action==Motion.Action.PAUSE) togglePause();
+            else if (action==Motion.Action.TAP) {
+                Motion.Output tap=spokenAim.tap(now());
+                if(tap!=null && !needsRotation && access.canAct() && !access.blockReading(now())) deliver(tap);
+                else hint("Hold a fresh aim before saying Tap here");
+            }
             else if (action==Motion.Action.NONE) hint("Retry  •  Check offline English");
             else hint(access.perform(action) ? action.name() : "App blocked or busy");
         });
     }
 
     private void cancelVoice() {
+        spokenAim.reset();
         if (voice!=null) voice.cancel();
         voice=null;
     }

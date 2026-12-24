@@ -1,18 +1,34 @@
-# AURA 4 · Android beta
+# AURA 5 · Android beta
 
-Control Home and selected apps with the front camera. Choose Hand, Air mouse, Eyes, Head or Hybrid. Use Control for everyday actions, Tune for settings and Guide for the gesture reference. The beta targets ARM Android phones running Android 8 or later.
+Control Home and selected apps with the front camera. Choose Hand, Air mouse, Eyes, Head, Touch or Hybrid. Use Control for everyday actions, Tune for settings and Guide for the gesture reference. The beta targets ARM Android phones running Android 8 or later.
 
 ## Phone se setup
 
-1. Purani AURA mein **Stop** dabao aur uski Accessibility service off karo. AURA 4 alag install hoti hai. Purana app uninstall karne ki zaroorat nahi hai.
-2. GitHub mein sign in karke [latest successful main build](https://github.com/mohd04farhan/AURA/actions/workflows/android.yml?query=branch%3Amain) se **AURA-4.0-beta.apk** download karo. Source check karke install karo.
-3. **AURA 4 → Hand → Practice inside AURA** kholo. Camera allow karo. Phone stable rakho. Index finger se aim karo, thumb aur index milao, phir alag karo. Practice mein gestures sirf AURA ke andar simulate hote hain.
+1. Purani AURA mein **Stop** dabao aur uski Accessibility service off karo. AURA 5 alag install hoti hai. Purana app uninstall karne ki zaroorat nahi hai.
+2. GitHub mein sign in karke [latest successful main build](https://github.com/mohd04farhan/AURA/actions/workflows/android.yml?query=branch%3Amain) se **AURA-5.0-beta.apk** download karo. Source check karke install karo.
+3. **AURA 5 → Hand → Practice inside AURA** kholo. Camera allow karo. Phone stable rakho. Index finger se aim karo, thumb aur index milao, phir alag karo. Practice mein gestures sirf AURA ke andar simulate hote hain.
 4. **Choose apps** mein ek reader select karo. **Select all apps** se list mein dikh rahe sab apps select hote hain. Private apps untick karke **Save** dabao. **Clear all** list reset karta hai. **Cancel** purani selection rakhta hai. Home alag se included hai. Naye apps khud select nahi hote.
-5. Cross-app control chahiye toh **Accessibility settings → AURA 4** enable karo. Agar Android permission block kare toh Practice use karo.
+5. Cross-app control chahiye toh **Accessibility settings → AURA 5** enable karo. Agar Android permission block kare toh Practice use karo.
 6. Upar ki black **AURA Ready** pill tap karo. **Start phone control** dabao, permissions check karo, phir **Open Home screen** se chosen app kholo. Dashboard aur unselected apps par cursor off rahega.
 7. Session ke dauran pill tap karke **Pause**, **Resume**, **Stop**, navigation aur performance readings dekho. Pill phir tap karne se collapse hogi. **↕** se top aur bottom switch karo. Notification mein bhi Stop available hai.
 
-## V4 quick guide
+## V5 beta and V4.1 stability changes
+
+Try one control at a time in Practice. This build installs beside V4 with separate settings. Use **Guide → Last session report** after Pause or Stop. You can copy or delete the local report. It counts frames, late results, gaps, retries, pacing and peak Android thermal status. It does not measure true input latency, gesture accuracy or battery drain. A thermal status of zero may also mean unavailable.
+
+| Control | Phone test |
+| --- | --- |
+| Automatic hand range | Tune → Calibrate hand range. Point near the upper left, then lower right at your comfortable reach. Hold still. Repeat per rotation. Reset if edges feel too sensitive. |
+| Touch | Point with thumb apart, hold for 0.4 seconds, move closer until your palm looks about a quarter larger and pull back. Avoid sideways movement. This is a size estimate for taps. Use Hand for swipes. |
+| Personal gestures | Tune → My pose A or B → Learn pose. Try three fingers up or just the little finger, with thumb apart. After 18 stable samples, open the same menu and assign an action. Point first, then hold the shape for 0.9 seconds in Hand or Air mouse. Point again to rearm. Retraining clears previous assignments. |
+| Eye scroll | Calibrate eyes. Enable Eye scroll in Tune. Start in the middle, look near the top or bottom center for 1.55 seconds and look back to center to stop. In Hybrid, lower the hand. Try with Dwell off. |
+| Expressions | Under Tune → Default gestures, assign Smile or Raised brows. Rest for half a second, hold the expression for about a second, then relax. Keep eyes open. Use Eyes, Head or Hybrid with hands down. Both actions start off. |
+| Air drawing | Open Air drawing. Point first, then pinch and move. Release to lift the pen. Use Undo, Clear or Save to export ink on a dark background as PNG. Unsaved strokes are lost on rotation or exit. |
+| Voice with aim | Enable One-command mic where available. In a chosen app, press Mic and hold a steady aim while saying “Tap here”. The camera continues aiming while other gesture actions are suspended. Keep pointing until recognition finishes. |
+
+The hand classifier stores one nine-number template per pose, learned from your examples on the phone. It supports distinct static shapes outside the built-in poses. It does not train a new landmark network. The camera can keep a recovered stream during a stall retry countdown. Balanced mode adapts to sustained analysis cost. A gap over 250 ms disarms gestures. Small repeated reversals receive extra smoothing.
+
+## Other controls carried over from V4
 
 | Feature | How to use it |
 | --- | --- |
@@ -73,7 +89,7 @@ Support the phone at a fixed angle in even light. Choose Eyes or Hybrid and Cali
 
 ### Voice
 
-If the phone supports on-device speech recognition, enable One-command mic before starting. Press Mic and say one command in English (India). Commands include Home, Back, Recent apps, Scroll up, Scroll down, Zoom in, Zoom out, Pause and Stop. This feature requires Android 12+ and may need an offline English language pack.
+If the phone supports on-device speech recognition, enable One-command mic before starting. Press Mic and say one command in English (India). Commands include Tap here, Home, Back, Recent apps, Scroll up, Scroll down, Zoom in, Zoom out, Pause and Stop. This feature requires Android 12+ and may need an offline English language pack.
 
 ### Troubleshooting
 
@@ -98,7 +114,7 @@ If the phone supports on-device speech recognition, enable One-command mic befor
 
 ### Building
 
-The app ID is `com.aura.touchless.v40`. The [workflow](.github/workflows/android.yml) uses JDK 17, Gradle 8.9, Android SDK 35 and an isolated Android 16 emulator. For a local debug build with those tools, Bash, curl and sha256sum, run the following from the repository root.
+The app ID is `com.aura.touchless.v50`. The [workflow](.github/workflows/android.yml) uses JDK 17, Gradle 8.9, Android SDK 35 and an isolated Android 16 emulator. For a local debug build with those tools, Bash, curl and sha256sum, run the following from the repository root.
 
 ```sh
 bash scripts/models.sh

@@ -7,6 +7,7 @@ final class Signals {
     static final class Hand {
         final float x, y, gap, span, scale;
         final Pose pose;
+        float[] shape;
         Hand(float x, float y, float gap, Pose pose) {
             this(x,y,gap,pose,0);
         }
@@ -25,6 +26,7 @@ final class Signals {
 
     static final class Eyes {
         final float x, y, right, left;
+        float smile, brow;
         Eyes(float x, float y, float right, float left) {
             this.x = x;
             this.y = y;
@@ -36,7 +38,7 @@ final class Signals {
         }
     }
 
-    private static float length(float[] p, int a, int b) {
+    static float length(float[] p, int a, int b) {
         return (float) Math.hypot(p[2*a] - p[2*b], p[2*a+1] - p[2*b+1]);
     }
 
@@ -76,7 +78,9 @@ final class Signals {
             y=(p[17]+p[25])*.5f/aspect;
             return new Hand(x,y,gap,pose,length(p,8,12)/palm,palm);
         }
-        return new Hand(x,y,gap,pose,0,palm);
+        Hand h=new Hand(x,y,gap,pose,0,palm);
+        if(pose==Pose.OTHER && gap>.52f) h.shape=PoseBank.features(p,palm);
+        return h;
     }
 
     // Project iris displacement into an eye-local basis to compensate for roll.

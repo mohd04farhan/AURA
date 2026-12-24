@@ -6,8 +6,8 @@ import static com.aura.touchless.Signals.Pose.*;
 /** One state machine per session. No timers can inject an action between frames. */
 final class Motion {
     enum Mode {
-        HAND, EYES, HYBRID, HEAD, AIR;
-        boolean manual() { return this==HAND || this==AIR; }
+        HAND, EYES, HYBRID, HEAD, AIR, TOUCH;
+        boolean manual() { return this==HAND || this==AIR || this==TOUCH; }
         boolean wink() { return this==HEAD || this==EYES; }
     }
     enum Action { NONE, TAP, UP, DOWN, ZOOM_IN, ZOOM_OUT, BACK, HOME, RECENTS, PAUSE, STOP }
@@ -29,7 +29,19 @@ final class Motion {
     private final boolean pauseGestures;
     static final int MIN_SENSITIVITY=50, MAX_SENSITIVITY=200, DEFAULT_SENSITIVITY=100;
     private float gain=1f;
-    boolean blockReading;
+    boolean blockReading, aimingOnly;
+    final PoseBank.Hold poseHold=new PoseBank.Hold();
+    final IntentGate.Plane plane=new IntentGate.Plane();
+    final IntentGate.Expression faceGate=new IntentGate.Expression();
+    private float shake;
+    private boolean special;
+    boolean reading() { return options.reading || (options.eyeScroll && (mode==Mode.EYES || mode==Mode.HYBRID)); }
+    boolean stableAim(Signals.Hand h, Signals.Eyes e) {
+        return tracked && !special && !held && pinchAt<0 && !plane.locked() && (mode.manual()
+                ? h!=null && h.pose==POINT && h.gap>=options.pinch.release
+                : e!=null && eyesOpen && blinkAt<0 && shutAt<0 && e.right>cal.right*.65f
+                    && e.left>cal.left*.65f && (mode!=Mode.HYBRID || h==null));
+    }
     SessionOptions options=new SessionOptions();
     private final AimAssist assist=new AimAssist();
     private float airX,airY;
@@ -83,6 +95,7 @@ final class Motion {
 
     void reset() {
         assist.reset(); anchored=false;
+        shake=0; plane.reset(); poseHold.reset(); faceGate.reset();
         last=-1;
         tracked=false;
         eyesOpen=false; gazeHistory=false;
@@ -100,7 +113,7 @@ final class Motion {
     private static float clamp(float value) { return Math.max(0, Math.min(1,value)); }
 
     private boolean emit(Action a, long now) {
-        if (now < ready || (a!=Action.PAUSE && now < allowed) || action!=Action.NONE) return false;
+        if (a==Action.NONE || now < ready || (a!=Action.PAUSE && now < allowed) || action!=Action.NONE) return false;
         action=a;
         allowed=now+(a==Action.TAP ? 430 : 490);
         return true;
@@ -132,38 +145,46 @@ final class Motion {
         float vx=tx-x, vy=ty-y;
         float distance=(float)Math.hypot(vx,vy);
         boolean reversing=tracked && (targetX-x)*vx+(targetY-y)*vy<0;
+        float priorX=targetX, priorY=targetY;
         targetX=tx; targetY=ty;
         float fast=clamp(distance/(gaze ? .17f : .08f));
         // Large moves settle quickly. Near target, repeated reversals are likely shake.
         float tau=gaze ? 138-105*fast : 56-43*fast;
         float alpha=tracked ? (float)(1-Math.exp(-Math.min(dt,95)/tau)) : 1f;
         if (reversing && distance<(gaze ? .044f : .023f)) alpha*=gaze ? .27f : .24f;
-        if (tracked && distance<(gaze ? .010f : .0035f)) alpha=0;
+        // Repeated small reversals estimate local noise. Fast sweeps bypass this correction.
+        float zone=gaze ? .049f : .024f;
+        shake=distance>zone ? 0 : .8f*shake+(reversing ? .2f : 0);
+        if(reversing && distance<zone && Math.hypot(priorX-x,priorY-y)<zone) {
+            float weight=.5f*Math.min(1f,shake*2);
+            tx+=(priorX-tx)*weight; ty+=(priorY-ty)*weight;
+        }
+        if (tracked && distance<(gaze ? .010f : .0035f)*(1+shake*.7f)) alpha=0;
         x+=alpha*(tx-x); y+=alpha*(ty-y);
         tracked=true;
     }
 
     Output update(long now, Signals.Hand hand, Signals.Eyes eyes) {
+        special=false;
         Output o=recognize(now,hand,eyes);
-        if (!options.dwell && !options.reading) return o;
-        boolean aim=mode.manual() ? hand!=null && hand.pose==POINT && hand.gap>=options.pinch.release
-                : eyes!=null && eyesOpen && blinkAt<0 && shutAt<0 && eyes.right>cal.right*.65f
-                    && eyes.left>cal.left*.65f && (mode!=Mode.HYBRID || hand==null);
+        if (aimingOnly) { assist.reset(); return o; }
+        if (mode==Mode.TOUCH || (!options.dwell && !reading())) return o;
+        boolean aim=stableAim(hand,eyes);
         if (!o.visible || !aim || o.pinched || o.action!=Action.NONE || o.progress>0) {
             assist.reset();
             return o;
         }
-        Action auto=assist.sample(now,x,y,options.dwell,options.reading && !blockReading);
+        Action auto=assist.sample(now,x,y,options.dwell,reading() && !blockReading,options.eyeScroll && (mode==Mode.EYES || mode==Mode.HYBRID));
         progress=assist.progress;
         if (auto!=Action.NONE) emit(auto,now);
-        if (progress>0) label=options.reading && !blockReading && x>.2 && x<.8 && (y<.14 || y>.86) ? "Reading • move to stop" : "Hold to tap";
+        if (progress>0) label=assist.scrolling() ? "Reading • move to stop" : "Hold to tap";
         return output();
     }
 
     private Output recognize(long now, Signals.Hand hand, Signals.Eyes eyes) {
         action=Action.NONE;
         progress=0;
-        if (last<0 || now<=last || now-last>450) {
+        if (last<0 || now<=last || now-last>250) {
             reset();
             ready=now+210;
         }
@@ -177,6 +198,7 @@ final class Motion {
 
         if (!mode.manual()) {
             if (blinking(eyes,now)) {
+                faceGate.reset();
                 releaseHand();
                 return output();
             }
@@ -187,6 +209,16 @@ final class Motion {
                 label="Look back at screen";
                 return output();
             }
+            if (options.expressions() && action==Action.NONE && hand==null) {
+                int result=faceGate.sample(now,eyes.smile,eyes.brow);
+                if(result!=0 || faceGate.holding()) {
+                    special=true; releaseHand();
+                    progress=faceGate.progress;
+                    label="Relax face to confirm";
+                    if(result!=0) emit(options.get(result==1 ? SessionOptions.Shortcut.SMILE : SessionOptions.Shortcut.BROW),now);
+                    return output();
+                }
+            } else faceGate.reset();
             if (action!=Action.TAP && !(mode==Mode.HYBRID && hand!=null &&
                     (pinchAt>=0 || (armed && hand.gap<.39f)))) smooth(tx,ty);
             label=mode.wink() ? "Wink to tap" : "Pinch to tap";
@@ -197,6 +229,32 @@ final class Motion {
         }
 
         Signals.Pose pose=hand.pose;
+        if(mode==Mode.TOUCH) {
+            boolean tap=plane.sample(now,hand);
+            if(pose!=POINT || hand.gap<.48f || hand.scale<.10f) {
+                tracked=false;
+                label="Point with thumb apart";
+                return output();
+            }
+            if(!plane.locked()) smooth(options.reach.x(hand.x),options.reach.y(hand.y));
+            if(tap) emit(Action.TAP,now);
+            label=tap ? "Pull back" : plane.locked() ? "Press • pull back" :
+                    plane.ready() ? "Push toward camera" : "Aim and steady your hand";
+            return output();
+        }
+        if(mode.manual() && !held) {
+            int match=poseHold.sample(options,hand,now);
+            if(match>=0) {
+                var mapped=options.get(match==0 ? SessionOptions.Shortcut.SHAPE_A : SessionOptions.Shortcut.SHAPE_B);
+                if(mapped!=Action.NONE) {
+                    special=true; releaseHand(); anchored=false;
+                    progress=poseHold.progress;
+                    label="Hold for "+SessionOptions.name(mapped);
+                    if(progress>=1) emit(mapped,now);
+                    return output();
+                }
+            }
+        }
         // A curled index can look like a fist while the thumb is still touching it.
         // Require release before interpreting a held pinch as a navigation gesture.
         if (held && hand.gap<options.pinch.release) {
@@ -219,7 +277,7 @@ final class Motion {
                 } else anchored=false;
                 tracked=true;
             } else if (!tracked || (hand.gap>.39f && !held && pose!=TWO && pose!=FIST)) {
-                smooth((hand.x-.13f)/.74f,(hand.y-.12f)/.76f);
+                smooth(options.reach.x(hand.x),options.reach.y(hand.y));
             }
             label=mode==Mode.AIR ? "Point to move • palm to clutch" : "Point to aim";
         }
@@ -342,6 +400,7 @@ final class Motion {
     static Action spoken(String phrase) {
         if (phrase==null) return Action.NONE;
         switch (phrase.toLowerCase(Locale.ROOT).trim().replaceAll("[.!?]+$", "")) {
+            case "tap here": case "click here": return Action.TAP;
             case "home": case "go home": return Action.HOME;
             case "back": case "go back": return Action.BACK;
             case "scroll up": return Action.UP;

@@ -6,13 +6,17 @@ final class StreamWatch {
     private long started, last=-1, freshSince=-1, next=-1;
     private int attempts;
     private boolean broken;
+    // If a delayed frame arrives during the retry countdown, keep its existing binding.
+    private boolean stalled;
+    boolean acceptsRecovery() { return broken && stalled; }
 
     void begin(long now) {
-        started=now; last=freshSince=next=-1; broken=false; attempts=0;
+        started=now; last=freshSince=next=-1; broken=stalled=false; attempts=0;
     }
 
     void frame(long now) {
-        if (broken) return;
+        if (broken && !stalled) return;
+        if (stalled) { broken=stalled=false; next=-1; freshSince=-1; }
         if (last<0 || now-last>1200) freshSince=now;
         last=now;
         if (now-freshSince>=6000) attempts=0;
@@ -20,7 +24,7 @@ final class StreamWatch {
 
     void fail(long now) {
         if (broken) return;
-        broken=true;
+        broken=true; stalled=false;
         next=now+(attempts==0 ? 700 : attempts==1 ? 1700 : 3500);
     }
 
@@ -31,12 +35,12 @@ final class StreamWatch {
         // measurements but allow a bounded grace period before replacing its stream.
         if (!broken && analyzingSince>=0 && now-analyzingSince<9500 && last>=0 && now-last>650)
             return Decision.CLEAR;
-        if (!broken && ((last<0 && now-started>=(attempts==0 ? 25000 : 8000)) || (last>=0 && now-last>=3400))) fail(now);
+        if (!broken && ((last<0 && now-started>=(attempts==0 ? 25000 : 8000)) || (last>=0 && now-last>=3400))) { fail(now); stalled=true; }
         if (broken) {
             if (attempts>=3) return Decision.PAUSE;
             if (now>=next) {
                 attempts++;
-                last=freshSince=next=-1; started=now; broken=false;
+                last=freshSince=next=-1; started=now; broken=stalled=false;
                 return Decision.RETRY;
             }
             return Decision.CLEAR;

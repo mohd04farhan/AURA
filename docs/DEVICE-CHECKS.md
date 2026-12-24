@@ -1,9 +1,16 @@
-# AURA 4 phone checklist
+# AURA 5 phone checklist
 
 These checks are pending until someone tests the updated APK on a phone. Turn off older AURA services first. Use one harmless app with a long scrollable document and another harmless app left unselected. Avoid private content and keep Stop within reach.
 
 | Check | What to observe |
 | --- | --- |
+| V5 pose | Learn a shape. Verify that startup with it does nothing. Point, then hold. Check one action and no repeat until another point. Forget and verify mappings are cleared. |
+| Range and Touch | Calibrate both corners. Check 10 steady holds with no push, then 10 pushes. Count false taps and misses separately. |
+| Expression | Check a relaxed face, ordinary conversation, winks and simultaneous smile and brow raise before testing each mapped expression. |
+| Eye scroll | Look to the lower band, drift slightly, then return to the middle. Check stops on loss, blink and app switch. |
+| Drawing | Draw two strokes, lose tracking while pinched, release, undo and save. Verify the PNG contains only ink and background. |
+| Spoken tap | Test a still pointer, moving pointer and hand loss. Only a steady recent pointer should allow a spoken tap. |
+| Report | Pause, resume, stop. Check the summary, copy and delete. Confirm it contains no app names, voice content or camera images. |
 | Head | Follow six targets by turning gently. Log ten Practice taps, then compare with Eyes at the same distance. |
 | Air mouse | Point right. Open the palm and reposition the hand left. Confirm the pointer stays put. Pinch on one key. |
 | Pinch training | Train with two poses. Compare ten open-to-closed cycles in Practice before and after learning. Check Reset pinch. |
@@ -33,7 +40,11 @@ These checks are pending until someone tests the updated APK on a phone. Turn of
 | App and orientation | Switch to an unselected app. Input should be disabled there. Rotate during Hand mode. In Eyes mode, return to the calibrated orientation or recalibrate. |
 | Stop | Test the Stop button and notification. Lock the device. The camera and overlay should disappear and should stay off after unlocking. |
 
-If input fires after Stop or on a blocked screen, disable AURA 4 Accessibility immediately. Report the affected mode, app, expanded island message, and visible fps and ms. No camera footage or private screenshots are necessary.
+If input fires after Stop or on a blocked screen, disable AURA 5 Accessibility immediately. Report the affected mode, app, expanded island message, and visible fps and ms. No camera footage or private screenshots are necessary.
+
+## V5 synthetic pointer comparison
+
+For the 33 ms alternating synthetic trace, the V5 filter measured 0.031% mean absolute deviation and one frame to 90% of the step. Physical results are pending.
 
 ## V4 synthetic pointer comparison
 

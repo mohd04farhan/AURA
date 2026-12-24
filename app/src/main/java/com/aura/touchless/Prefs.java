@@ -12,8 +12,10 @@ import java.util.Set;
 
 final class Prefs {
     final SharedPreferences data;
+    final Context context;
 
     Prefs(Context context) {
+        this.context=context;
         data=context.getSharedPreferences("controls",Context.MODE_PRIVATE);
     }
 
@@ -22,7 +24,7 @@ final class Prefs {
     }
 
     private static String sensitivityKey(Motion.Mode mode) {
-        return mode==Motion.Mode.HEAD ? "headSensitivity" : mode==Motion.Mode.AIR ? "airSensitivity" :
+        return mode==Motion.Mode.TOUCH ? "touchSensitivity" : mode==Motion.Mode.HEAD ? "headSensitivity" : mode==Motion.Mode.AIR ? "airSensitivity" :
                 mode.manual() ? "handSensitivity" : "eyeSensitivity";
     }
     int sensitivity(Motion.Mode mode) {
@@ -42,11 +44,20 @@ final class Prefs {
     static String assignment(String pkg,SessionOptions.Shortcut key) {
         return (pkg==null ? "" : pkg+"/")+"assign_"+key.name();
     }
+    void clearPose(int slot,SessionOptions.Shortcut key) {
+        var e=data.edit().remove("pose"+slot);
+        String name=assignment(null,key);
+        for(String k:data.getAll().keySet()) if(k.equals(name) || k.endsWith("/"+name)) e.remove(k);
+        e.apply();
+    }
     void train(PinchModel model) {
         data.edit().putFloat("close",model.close).putFloat("release",model.release).apply();
     }
     SessionOptions options(String pkg) {
         SessionOptions config=new SessionOptions();
+        config.reach=Reach.decode(data.getString("reach"+rotation(context),null));
+        config.eyeScroll=data.getBoolean("eyeScroll",false);
+        for(int i=0;i<2;i++) config.poses.models[i]=PoseBank.decode(data.getString("pose"+i,null));
         config.continuous=data.getBoolean("continuous",false);
         config.reading=data.getBoolean("reading",false);
         config.dwell=data.getBoolean("dwell",false);
@@ -59,6 +70,14 @@ final class Prefs {
     }
     SessionOptions.Speed speed() {
         return SessionOptions.Speed.valueOf(data.getString("speed","BALANCED"));
+    }
+    boolean expressions() {
+        if(options().expressions()) return true;
+        for(var key:data.getAll().entrySet()) {
+            if((key.getKey().endsWith("/assign_SMILE") || key.getKey().endsWith("/assign_BROW"))
+                    && !"NONE".equals(key.getValue())) return true;
+        }
+        return false;
     }
     boolean autoCenter() { return data.getBoolean("autoCenter",false); }
     boolean gesturePause() { return data.getBoolean("gesturePause",false); }

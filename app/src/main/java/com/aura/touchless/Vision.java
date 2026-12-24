@@ -44,6 +44,10 @@ final class Vision implements AutoCloseable {
     private final Listener listener;
     private final Motion.Mode mode;
     private final SessionOptions.Speed speed;
+    private final boolean expressions;
+    private final Telemetry.Pace pace=new Telemetry.Pace();
+    int retries, heat;
+    boolean limited;
     private long absent=-1;
     private final StreamWatch watchdog=new StreamWatch();
     private LifecycleOwner owner;
@@ -67,6 +71,7 @@ final class Vision implements AutoCloseable {
     Vision(Context ctx, Motion.Mode mode, SessionOptions.Speed speed, Listener listener) {
         this.app=ctx.getApplicationContext();
         this.mode=mode;
+        expressions=!mode.manual() && new Prefs(ctx).expressions();
         this.listener=listener;
         this.speed=speed;
     }
@@ -87,7 +92,7 @@ final class Vision implements AutoCloseable {
                 }
                 if (!mode.manual()) {
                     face=FaceLandmarker.createFromOptions(app,FaceLandmarker.FaceLandmarkerOptions.builder()
-                            .setBaseOptions(model("face")).setNumFaces(1)
+                            .setBaseOptions(model("face")).setNumFaces(1).setOutputFaceBlendshapes(expressions)
                             .setRunningMode(RunningMode.VIDEO).build());
                 }
                 ui.post(() -> {
@@ -180,7 +185,7 @@ final class Vision implements AutoCloseable {
                 case RETRY:
                     if (!ready) { fatal("Model startup timed out"); return; }
                     unbind();
-                    retrying=true;
+                    retrying=true; retries++;
                     listener.waiting("Reconnecting camera "+watchdog.attempts()+"/3");
                     bind();
                     break;
@@ -203,6 +208,18 @@ final class Vision implements AutoCloseable {
         return xy;
     }
 
+    static void expressions(Signals.Eyes eyes, List<com.google.mediapipe.tasks.components.containers.Category> scores) {
+        float left=0,right=0;
+        for(var category:scores) {
+            switch(category.categoryName()) {
+                case "mouthSmileLeft" -> left=category.score();
+                case "mouthSmileRight" -> right=category.score();
+                case "browInnerUp" -> eyes.brow=category.score();
+            }
+        }
+        eyes.smile=Math.min(left,right);
+    }
+
     private void analyze(ImageProxy frame,int id) {
         Bitmap bitmap=null;
         try {
@@ -214,7 +231,10 @@ final class Vision implements AutoCloseable {
                 try { thermal=app.getSystemService(android.os.PowerManager.class).getCurrentThermalStatus(); }
                 catch (RuntimeException ignored) { thermal=0; }
             }
-            if (time-previous<speed.interval(absent<0 ? 0 : time-absent,thermal)) return;
+            long away=absent<0 ? 0 : time-absent;
+            int interval=pace.interval(speed,away,thermal);
+            if (time-previous<interval) return;
+            int currentHeat=thermal;
             previous=time;
             analyzingSince=time;
             bitmap=frame.toBitmap();
@@ -223,21 +243,29 @@ final class Vision implements AutoCloseable {
             var image=new BitmapImageBuilder(bitmap).build();
             try {
                 var hands=hand==null ? null : hand.detectForVideo(image,time).landmarks();
-                var faces=face==null ? null : face.detectForVideo(image,time).faceLandmarks();
+                var result=face==null ? null : face.detectForVideo(image,time);
+                var faces=result==null ? null : result.faceLandmarks();
                 Signals.Hand h=hands==null || hands.isEmpty() ? null :
                         Signals.hand(coords(hands.get(0),aspect),aspect);
                 float[] facePoints=faces==null || faces.isEmpty() ? null : coords(faces.get(0),aspect);
                 Signals.Eyes e=mode==Motion.Mode.HEAD ? Signals.head(facePoints) : Signals.eyes(facePoints);
+                if(e!=null && expressions && result.faceBlendshapes().isPresent()) {
+                    var scores=result.faceBlendshapes().get();
+                    if(!scores.isEmpty()) expressions(e,scores.get(0));
+                }
                 if (mode.manual() ? h!=null : e!=null) absent=-1;
                 else if (absent<0) absent=time;
+                pace.record(SystemClock.elapsedRealtime()-time);
                 newest=time;
                 ui.post(() -> {
-                    if (closed || generation!=id || orientation!=rotationId || newest!=time || watchdog.reconnecting()) return;
+                    if (closed || generation!=id || orientation!=rotationId || newest!=time || (watchdog.reconnecting() && !watchdog.acceptsRecovery())) return;
                     long delivered=SystemClock.elapsedRealtime();
                     watchdog.frame(delivered);
                     lastSize=width;
+                    heat=currentHeat;
+                    limited=interval>speed.ms;
                     reason="No camera frames";
-                    if (delivered-time>=425) listener.delayed();
+                    if (delivered-time>=250) listener.delayed();
                     else listener.sample(time,h,e);
                 });
             } finally { image.close(); }

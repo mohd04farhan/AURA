@@ -1,4 +1,4 @@
-# AURA 4 design
+# AURA 5 design
 
 ## Camera and session
 
@@ -8,7 +8,7 @@ CameraX supplies a latest-frame stream. The normal path requests native rotation
 
 The UI drops superseded inferences and results produced for an earlier orientation. On supported phones, the thermal signal is sampled every five seconds. Moderate, severe and critical thermal states raise the analysis interval floor to 48, 100 and 200 ms. After a working stream stops delivering frames for 3.4 seconds, recovery uses bounded retries with eight-second startup deadlines. A new user session gets a longer initial warmup.
 
-Changing rotation updates CameraX in place and clears pending actions. Eye input waits for an orientation-specific calibration. A gap over 650 ms clears pending input. StreamWatch allows a startup grace period and retries an interrupted stream up to three times with backoff, falling back to CameraX's default output format. A generation counter rejects callbacks from replaced bindings. After six seconds of stable frames the retry budget resets. Slow frames at or above 425 ms are ignored for input. Stop and Pause cancel retries.
+Changing rotation updates CameraX in place and clears pending actions. Eye input waits for an orientation-specific calibration. A gap over 650 ms clears pending input. StreamWatch allows a startup grace period and retries an interrupted stream up to three times with backoff, falling back to CameraX's default output format. A generation counter rejects callbacks from replaced bindings. After six seconds of stable frames the retry budget resets. Slow frames at or above 250 ms are ignored for input. Stop and Pause cancel retries.
 
 ## Recognition
 
@@ -41,3 +41,11 @@ Only window state events are requested. Duplicate events for the same window and
 ## Verification
 
 ControlTest uses synthetic measurements and time series. DeviceTest runs on an isolated emulator. Known MediaPipe photos test the real landmark models and geometry. The session test checks camera startup, pause and resume, then replays synthetic measurement sequences through the recognizer and delivery layer. A separate test app reports window focus and acknowledges taps on two launches, zoom and both scroll directions. The test also checks return to the dashboard via Back and switching to the launcher via Home. Captured frames and replayed actions test different parts of the pipeline. These checks cannot establish real-world gesture accuracy or phone performance. Use the [physical phone checklist](DEVICE-CHECKS.md).
+
+## V5 input guards
+
+PoseBank learns coordinate-wise medians of nine palm-normalized distances. It rejects unstable or overlapping examples. Only unreserved shapes can match a template. Smile and brow mappings opt into face blendshapes. Neutral, hold and release must occur in order. The Touch plane estimates an intentional push from relative palm scale at a stable aim. Eye scrolling uses distinct entry and exit bands. Reach maps the two observed corners to screen bounds before sensitivity is applied.
+
+VoiceAim requires 350 ms of steady continuous input and a measurement no older than 200 ms. The mic is explicitly started for a single utterance. Motion commands stay suspended while the mic is listening. Window changes cancel recognition. The drawing pad has no injection path and renders strokes separately for export.
+
+Balanced pacing uses a smoothed inference cost with separate slow and recovery thresholds. Automatic pausing on failed recovery is unchanged. A recovered frame during a stall countdown can cancel rebind. A binding error still needs a fresh camera binding. The summary records one session in app-private preferences, replacing the previous report at Pause or Stop.
