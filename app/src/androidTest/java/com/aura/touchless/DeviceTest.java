@@ -329,6 +329,35 @@ public class DeviceTest {
                     .putExtra("report",receiver);
             activity.onActivity(a -> a.startActivity(probe));
             awaitTarget(focused,1);
+            // A tap aimed at the pill must reach its own header, never the app underneath.
+            var compactWidth=new AtomicInteger();
+            var compactHeight=new AtomicInteger();
+            instrumentation.runOnMainSync(() -> {
+                var access=AuraAccessibility.get();
+                var pill=access.control;
+                compactWidth.set(pill.getWidth());
+                compactHeight.set(pill.getHeight());
+                int[] at=new int[2],origin=new int[2];
+                pill.header.getLocationOnScreen(at);
+                access.pointer.getLocationOnScreen(origin);
+                float x=(at[0]+pill.header.getWidth()*.5f-origin[0])/access.pointer.getWidth();
+                float y=(at[1]+pill.header.getHeight()*.5f-origin[1])/access.pointer.getHeight();
+                TrackingService.live.deliver(new Motion.Output(x,y,0,true,true,"Tap",Motion.Action.TAP));
+                assertTrue(pill.expanded());
+            });
+            awaitUi(() -> {
+                var pill=AuraAccessibility.get().control;
+                return pill.getHeight()>compactHeight.get() && pill.getWidth()>compactWidth.get();
+            });
+            instrumentation.runOnMainSync(() -> AuraAccessibility.get().control.header.performClick());
+            awaitUi(() -> {
+                var pill=AuraAccessibility.get().control;
+                return pill.getHeight()==compactHeight.get() && pill.getWidth()==compactWidth.get();
+            });
+            SystemClock.sleep(650);
+            awaitUi(() -> AuraAccessibility.get().canAct());
+            assertEquals(0,taps.get());
+            android.util.Log.i("AuraDeviceTest","Cursor expanded island and touchable window shrank after collapse");
             instrumentation.runOnMainSync(() -> {
                 var access=AuraAccessibility.get();
                 var live=TrackingService.live;

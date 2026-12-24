@@ -1,23 +1,32 @@
-# AURA 2.1 phone checklist
+# AURA 2.2 phone checklist
 
-These checks are pending until someone tests the updated APK on a phone. Turn off the old AURA V2 service first. Use one harmless app with a long scrollable document and another harmless app left unselected. Avoid private content and keep Stop within reach.
+These checks are pending until someone tests the updated APK on a phone. Turn off older AURA services first. Use one harmless app with a long scrollable document and another harmless app left unselected. Avoid private content and keep Stop within reach.
 
 | Check | What to observe |
 | --- | --- |
+| Idle island | Check the small pill at the top. Tap once to reveal Start. Collapse and expand it again. No duplicate Start or Stop should appear on the dashboard. |
+| Choosing apps | Select all, clear all, choose one reader and save. Reopen, select all and cancel. Only the reader should remain selected. |
+| Sensitivity | Compare finger travel at 50%, 100% and 150%. Check all corners and Reset. Reopen AURA. Eyes and Hybrid should share a separate setting. |
+| Cursor loss | Move away from the center. Hide your hand while closing a pinch. The broken amber ring should stay at that spot with no tap. Bring the hand back open and aim again. Repeat in Eyes mode. |
+| Live island | Expand, move, collapse, pause and resume using the pill. Verify that content just beside the collapsed pill accepts normal touch. |
 | Camera | Leave Hand mode active on the chosen app. Remove the hand for 75 seconds. Return with an extended finger. The session should remain active and reacquire the pointer. |
 | Pause | With Pause gestures off, an open hand should not pause tracking. Check manual Pause and Resume. Camera use should stop while paused. |
-| Recovery | If a camera interruption occurs, record the bar message and whether reconnection succeeds. Do not grant new permissions to diagnose this. |
-| Swipe | Raise index and middle fingers. Wait for Two fingers. Move up, lower, then raise and move down. Test five swipes each way on the long page. Compare with the bar arrows. |
-| Back and Home | Open a second page. Use two fingers left for Back. Hold a fist for about one second for Home. Repeat with the bar buttons. |
+| Recovery | If a camera interruption occurs, record the expanded island message and whether reconnection succeeds. Do not grant new permissions to diagnose this. |
+| Swipe | Raise index and middle fingers. Wait for Slide. Move up, lower, then raise and move down. Test five swipes each way on the long page. Compare with the island arrows. |
+| Back and Home | Open a second page. Use two fingers left for Back. Hold a fist for about one second for Home. Repeat with the island buttons. |
 | Cursor | In Practice, note hits out of ten, displayed fps and ms while moving left and right. Compare with Battery saver off and on. Report any long freezes. |
 | Eyes | Follow all six targets. Count hits out of ten on the practice board. Test a brief normal blink and one deliberate wink. Use Center if aim drifts during a live session. Briefly look away during Center, return and check that the dot can finish collecting a fresh set of samples. |
 | Hybrid | Aim using eyes and pinch once. Keep holding and check that it does not repeat. |
 | App and orientation | Switch to an unselected app. Input should be disabled there. Rotate during Hand mode. In Eyes mode, return to the calibrated orientation or recalibrate. |
 | Stop | Test the Stop button and notification. Lock the device. The camera and overlay should disappear and should stay off after unlocking. |
 
-If input fires after Stop or on a blocked screen, disable AURA 2.1 Accessibility immediately. Report the affected mode, app, bar message, and visible fps and ms. No camera footage or private screenshots are necessary.
+If input fires after Stop or on a blocked screen, disable AURA 2.2 Accessibility immediately. Report the affected mode, app, expanded island message, and visible fps and ms. No camera footage or private screenshots are necessary.
 
-## Automated checks for 2.1
+## Automated checks for 2.2
+
+[Candidate build 16](https://github.com/mohd04farhan/AURA/actions/runs/51512797574) passed 41 unit tests and seven Android 16 emulator tests. The Android checks exercised the app picker, a slider input, saved settings, reset, the dashboard pill and live Start, Pause, Resume and Stop controls. A scripted loss of detection and a late frame both retained a passive ring. Replayed samples produced taps, scroll, zoom and navigation in an isolated test app. A slow frame occurred during camera startup. These results do not measure live tracking on a physical phone.
+
+## Earlier results for 2.1
 
 [Candidate build 14](https://github.com/mohd04farhan/AURA/actions/runs/51508063100) passed 34 JVM tests and five Android 16 emulator tests. The hand model classified the pointing, two-finger and fist reference images. The face model returned usable iris and eyelid measurements for a reference portrait. A test app confirmed a first tap on two separate launches, scrolling in both directions and zoom from replayed measurements. Back returned to the dashboard, where input was blocked. Home reached the launcher. A slow frame was observed on the emulator. The fixture test does not measure live recognition accuracy or guarantee latency on a physical phone.
 

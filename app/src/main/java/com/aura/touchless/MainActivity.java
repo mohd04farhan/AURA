@@ -54,11 +54,7 @@ public final class MainActivity extends ComponentActivity {
         LinearLayout page=stack(this,0);
         page.setBackgroundColor(BG);
         safeInsets(page);
-        island=new ControlIsland(this,() -> {
-            var params=island.getLayoutParams();
-            params.width=island.width();
-            island.setLayoutParams(params);
-        });
+        island=new ControlIsland(this);
         var islandParams=new LinearLayout.LayoutParams(island.width(),-2);
         islandParams.gravity=Gravity.CENTER_HORIZONTAL;
         islandParams.topMargin=dp(this,8);
@@ -118,7 +114,7 @@ public final class MainActivity extends ComponentActivity {
         add(body,hero,20);
 
         LinearLayout tuning=card();
-        sensitivity=new SensitivityControl(this,prefs);
+        sensitivity=new SensitivityControl(this);
         add(tuning,sensitivity,0);
         add(body,tuning,12);
 
@@ -233,7 +229,7 @@ public final class MainActivity extends ComponentActivity {
         home.setVisibility(running && service.active() ? View.VISIBLE : View.GONE);
         boolean enabled=AuraAccessibility.get()!=null;
         int count=prefs.selected().size();
-        scope.setText(count==1 ? getString(R.string.allowed_one) : getString(R.string.allowed_apps,count));
+        scope.setText(getResources().getQuantityString(R.plurals.allowed_apps,count,count));
         permissions.setText(enabled ? "Accessibility connected" : "Accessibility off  •  Practice still works");
         permissions.setTextColor(enabled ? MINT : AMBER);
         for (View v:new View[]{accessibility,choose,saver,gesturePause,clear}) v.setEnabled(idle);

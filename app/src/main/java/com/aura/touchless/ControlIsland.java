@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
 
@@ -13,14 +14,12 @@ import static com.aura.touchless.Ui.*;
 final class ControlIsland extends LinearLayout {
     final Button header;
     final LinearLayout panel;
-    private final Runnable resize;
     private String title;
     private int tint;
     private boolean expanded;
 
-    ControlIsland(Context context,Runnable resize) {
+    ControlIsland(Context context) {
         super(context);
-        this.resize=resize;
         setOrientation(VERTICAL);
         setGravity(Gravity.CENTER_HORIZONTAL);
         setBackground(box(context,0xff05090e,0xff354453,26));
@@ -66,7 +65,7 @@ final class ControlIsland extends LinearLayout {
     }
 
     private void updateHeader() {
-        header.setText("AURA   "+title+(expanded ? "    ▴" : "    ▾"));
+        header.setText(getContext().getString(R.string.island_title,title,expanded ? "▴" : "▾"));
         header.setContentDescription("AURA, "+title+(expanded ? ", collapse controls" : ", expand controls"));
     }
 
@@ -83,6 +82,13 @@ final class ControlIsland extends LinearLayout {
             panel.animate().alpha(1f).translationY(0f).setDuration(140).start();
         }
         updateHeader();
-        resize.run();
+        // Resize the actual touchable frame as well as the pill. An invisible
+        // part of the previous expanded frame must never intercept other apps.
+        var params=getLayoutParams();
+        if (params==null) return;
+        params.width=width();
+        if (params instanceof WindowManager.LayoutParams && getParent()!=null)
+            getContext().getSystemService(WindowManager.class).updateViewLayout(this,params);
+        else setLayoutParams(params);
     }
 }

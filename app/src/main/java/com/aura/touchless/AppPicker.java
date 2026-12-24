@@ -56,7 +56,7 @@ final class AppPicker {
             for (boolean selected:checked) if (selected) count++;
             boolean full=count>0 && count==checked.length;
             all.setChecked(full);
-            all.setText((full ? "Clear all" : "Select all apps")+"    "+count+" / "+checked.length);
+            all.setText(a.getString(full ? R.string.clear_all : R.string.select_all,count,checked.length));
         };
         sync.run();
         AlertDialog dialog=new AlertDialog.Builder(a).setCustomTitle(header)

@@ -17,9 +17,9 @@ final class SensitivityControl extends LinearLayout {
     final Button reset;
     private Motion.Mode mode;
 
-    SensitivityControl(Context context,Prefs prefs) {
+    SensitivityControl(Context context) {
         super(context);
-        this.prefs=prefs;
+        prefs=new Prefs(context);
         setOrientation(VERTICAL);
         LinearLayout top=row(context);
         value=text(context,"",16,WHITE,true);
@@ -68,7 +68,7 @@ final class SensitivityControl extends LinearLayout {
 
     private void display(int percent) {
         String label=(mode==Motion.Mode.HAND ? "Hand" : "Eye")+" sensitivity";
-        value.setText(label+"  ·  "+percent+"%");
+        value.setText(getContext().getString(R.string.aim_gain,label,percent));
         slider.setContentDescription(label+" "+percent+" percent");
         slider.setProgress((percent-Motion.MIN_SENSITIVITY)/STEP);
         reset.setEnabled(percent!=Motion.DEFAULT_SENSITIVITY);

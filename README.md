@@ -1,33 +1,47 @@
-# AURA 2.1 · Android beta
+# AURA 2.2 · Android beta
 
-Use a front camera to control Home and chosen apps with hand gestures, eye movements or both. This beta supports ARM Android phones running Android 8 or later. Package `com.aura.touchless.v21` can coexist with the V1 and V2 prototypes.
+Control Home and selected apps with the front camera. Use Hand for finger control, Eyes for gaze and winks, or Hybrid for gaze and a confirming pinch. The beta targets ARM Android phones running Android 8 or later.
 
-## Phone se start karo
+## Phone se setup
 
-1. Purani AURA V2 mein **Stop** dabao aur Android Accessibility settings mein uski service band karo. Dono versions ek saath mat chalao. V2 uninstall karne ki zaroorat nahi hai.
-2. GitHub par sign in karke [latest successful main build](https://github.com/mohd04farhan/AURA/actions/workflows/android.yml?query=branch%3Amain) se **AURA-2.1-beta.apk** download karo. Repo aur build check karke install karo.
-3. **AURA 2.1 → Hand → Practice inside AURA** kholo. Camera allow karo. Phone stand par rakho. Index finger se mint circle par aim karo. Thumb aur index milao, phir alag karo. Ek pinch par ek tap aana chahiye. Practice ke gestures app ke andar simulate hote hain.
-4. **Choose apps** mein ek simple reader select karo. Scroll ke liye lamba page kholo. **Accessibility settings → AURA 2.1** mein access sirf cross-app input ke liye enable karo. Agar Android block kare toh Practice mode use karo. System protections bypass mat karo.
-5. **Start phone control** dabao, notifications allow karo, phir **Open Home screen** dabao. Dashboard aur unselected apps par pointer disabled hai. Chosen app mein bar ka label, fps aur processing time check karo.
-6. **Stop** se session band karo. Screen lock bhi session end karta hai. Hand hatane par camera chalta rahega. Battery bachane ke liye break par Pause ya Stop use karo.
+1. Purani AURA mein **Stop** dabao aur uski Accessibility service off karo. AURA 2.2 alag install hoti hai. Purana app uninstall karne ki zaroorat nahi hai.
+2. GitHub mein sign in karke [latest successful main build](https://github.com/mohd04farhan/AURA/actions/workflows/android.yml?query=branch%3Amain) se **AURA-2.2-beta.apk** download karo. Source check karke install karo.
+3. **AURA 2.2 → Hand → Practice inside AURA** kholo. Camera allow karo. Phone stable rakho. Index finger se aim karo, thumb aur index milao, phir alag karo. Practice mein gestures sirf AURA ke andar simulate hote hain.
+4. **Choose apps** mein ek reader select karo. **Select all apps** se list mein dikh rahe sab apps select hote hain. Private apps untick karke **Save** dabao. **Clear all** list reset karta hai. **Cancel** purani selection rakhta hai. Home alag se included hai. Naye apps khud select nahi hote.
+5. Cross-app control chahiye toh **Accessibility settings → AURA 2.2** enable karo. Agar Android permission block kare toh Practice use karo.
+6. Upar ki black **AURA Ready** pill tap karo. **Start phone control** dabao, permissions check karo, phir **Open Home screen** se chosen app kholo. Dashboard aur unselected apps par cursor off rahega.
+7. Session ke dauran pill tap karke **Pause**, **Resume**, **Stop**, navigation aur performance readings dekho. Pill phir tap karne se collapse hogi. **↕** se top aur bottom switch karo. Notification mein bhi Stop available hai.
+
+## Cursor and sensitivity
+
+| What you see | Meaning |
+| --- | --- |
+| Cyan ring with a center dot | Tracking is active. |
+| Green cursor | Pinch or tap feedback. |
+| Broken amber ring and Waiting | AURA lost the hand, eyes or timely frames. The last position stays visible. A parked ring cannot tap. Show your hand or eyes again before trying a new gesture. |
+| Idle or hidden cursor | Check that you are on Home or a selected app and tracking is active. AURA clears the last position on an app change, lock or pause. |
+
+Adjust **Hand sensitivity** or **Eye sensitivity** on the dashboard in 5% steps. Lower values give finer movement around the center. Higher values need less movement. **Reset** returns to 100%. Hand has its own setting. Eyes and Hybrid share a setting. Start eye calibration at 100%. These settings affect the cursor only. They do not change swipe thresholds.
+
+The black pill is AURA’s own Dynamic Island-style control. It sits inside the app while idle. During a live session it uses the existing accessibility overlay. Only the pill takes touches when collapsed. Camera use continues if your hand leaves view. Use Pause or Stop when taking a break.
 
 ## Gestures
 
 | Mode | What to do | Result |
 | --- | --- | --- |
 | Hand | Raise one index finger. Touch it to your thumb briefly, then separate. | Aim, tap once, rearm. |
-| Hand or Hybrid | Raise index and middle fingers in a V. Fold the other two. When the bar says Two fingers, slide both up or down. Lower them between moves. | Swipe vertically. Moving up reveals content below. |
+| Hand or Hybrid | Raise index and middle fingers in a V. Fold the other two. When the pill says Slide, slide both up or down. Lower them between moves. | Swipe vertically. Moving up reveals content below. |
 | Hand or Hybrid | Slide two raised fingers left or right. | Back or Recents. |
 | Hand or Hybrid | Spread or close two fingers around a steady midpoint. | Zoom where supported. |
-| Hand or Hybrid | Hold a closed fist for about a second. | Home. |
+| Hand or Hybrid | Hold a closed fist for 1 to 1.3 seconds. | Home. |
 | Eyes | Look at a large target, wink for 0.5–1 second, then reopen. | Tap at the pre-wink aim. |
 | Hybrid | Aim with your eyes and pinch with one hand. | Tap with hand confirmation. |
-| All | Select Back, Home, ↑ or ↓ on the floating bar. Use ↕ to reposition it. | Direct navigation in a chosen app. |
+| All | Select Back, Home, ↑ or ↓ in the expanded island. Use ↕ to reposition it. | Direct navigation in a chosen app. |
 | Optional | Enable Pause gestures in Session settings. Hold an open palm in Hand or Hybrid, or both eyes closed in Eyes or Hybrid, for 2.2 seconds. | Pause and release the camera. This setting starts off. |
 
 ### Eye calibration
 
-Support the phone at a fixed angle in even light. Choose Eyes or Hybrid and Calibrate eyes. Follow the six targets with your eyes while keeping your head still. The first and last targets are both at center to detect drift. Calibration collects 14 usable samples per target. If the fit is unstable, follow the message and tap Retry. Use large targets in Practice. For small offsets during a live session, press **Center** on the bar and look at the center dot until it disappears. Recalibrate for a different orientation or substantial position change.
+Support the phone at a fixed angle in even light. Choose Eyes or Hybrid and Calibrate eyes. Follow the six targets with your eyes while keeping your head still. The first and last targets are both at center to detect drift. Calibration collects 14 usable samples per target. If the fit is unstable, follow the message and tap Retry. Use large targets in Practice. For small offsets during a live session, press **Center** in the expanded island and look at the center dot until it disappears. Recalibrate for a different orientation or substantial position change.
 
 ### Voice
 
@@ -35,7 +49,7 @@ If the phone supports on-device speech recognition, enable One-command mic befor
 
 ### Troubleshooting
 
-| Bar or symptom | Meaning and action |
+| Pill or symptom | Meaning and action |
 | --- | --- |
 | Idle or disabled keys | Switch to Home or a chosen app. Stop before changing the app list. The screen must be unlocked. |
 | Waiting or Reconnecting | Input is cleared while AURA tries to restore frames. Close competing camera apps. After three unsuccessful retries, use Resume or Retry. |
@@ -56,7 +70,7 @@ If the phone supports on-device speech recognition, enable One-command mic befor
 
 ### Building
 
-The [workflow](.github/workflows/android.yml) uses JDK 17, Gradle 8.9, Android SDK 35 and an isolated Android 16 emulator. For a local debug build with those tools, Bash, curl and sha256sum, run the following from the repository root.
+The app ID is `com.aura.touchless.v22`. The [workflow](.github/workflows/android.yml) uses JDK 17, Gradle 8.9, Android SDK 35 and an isolated Android 16 emulator. For a local debug build with those tools, Bash, curl and sha256sum, run the following from the repository root.
 
 ```sh
 bash scripts/models.sh

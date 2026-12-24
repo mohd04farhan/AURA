@@ -103,7 +103,7 @@ public final class AuraAccessibility extends AccessibilityService {
         allowed=apps;
         windows=getSystemService(WindowManager.class);
         pointer=new Pointer(this);
-        control=new ControlIsland(this,this::place);
+        control=new ControlIsland(this);
         shortcuts.add(control.header);
         status=text(this,"Starting camera",13,MINT,true);
         status.setGravity(Gravity.CENTER);

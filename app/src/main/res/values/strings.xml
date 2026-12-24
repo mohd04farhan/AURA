@@ -1,9 +1,15 @@
 <resources>
-    <string name="accessibility_description">AURA shows a pointer and sends your gestures to Home and selected apps. It uses the foreground app name to limit input and does not request screen text. Start each session in AURA. Use Stop on the floating bar or notification.</string>
-    <string name="allowed_apps">Home + %1$d chosen apps</string>
-    <string name="allowed_one">Home + 1 chosen app</string>
+    <string name="accessibility_description">AURA shows a pointer and sends your gestures to Home and selected apps. It uses the foreground app name to limit input and does not request screen text. Start each session in AURA. Tap the AURA pill to find Stop. You can also stop from the notification.</string>
+    <plurals name="allowed_apps">
+        <item quantity="one">Home + %1$d chosen app</item>
+        <item quantity="other">Home + %1$d chosen apps</item>
+    </plurals>
+    <string name="select_all">Select all apps · %1$d / %2$d</string>
+    <string name="clear_all">Clear all · %1$d / %2$d</string>
+    <string name="island_title">AURA   %1$s   %2$s</string>
+    <string name="aim_gain">%1$s · %2$d%%</string>
     <string name="calibration_step">Calibration   %1$d / 6</string>
-    <string name="score">%1$d hits · %2$d taps · %3$d fps · %4$d ms</string>
+    <string name="score">Hits %1$d · Taps %2$d · %3$d fps · %4$d ms</string>
     <string name="try_again">Try again</string>
     <string name="delayed">Frame too slow. Input suspended.</string>
     <style name="AuraTheme" parent="android:style/Theme.Material.NoActionBar">
