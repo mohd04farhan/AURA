@@ -133,13 +133,15 @@ public class DeviceTest {
         } else {
             engine.update(500,new Signals.Hand(.5f,.5f,.65f,Signals.Pose.TWO,.3f),null);
             out=engine.update(650,new Signals.Hand(expected==Motion.Action.BACK ? .33f : .5f,
-                    expected==Motion.Action.DOWN ? .40f : .5f,.65f,Signals.Pose.TWO,
+                    expected==Motion.Action.DOWN ? .40f : expected==Motion.Action.UP ? .60f : .5f,.65f,Signals.Pose.TWO,
                     expected==Motion.Action.ZOOM_IN ? .8f : .3f),null);
         }
         assertEquals(expected,out.action);
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
             assertTrue(AuraAccessibility.get().canAct());
+            assertTrue(TrackingService.live.active());
             TrackingService.live.deliver(out);
+            android.util.Log.i("AuraDeviceTest","Replayed "+expected);
         });
     }
 
@@ -151,7 +153,21 @@ public class DeviceTest {
             if (ok.get()) return;
             SystemClock.sleep(150);
         } while (SystemClock.elapsedRealtime()<until);
-        fail("Timed out waiting on the emulator. "+TrackingService.lastMessage);
+        StringBuilder state=new StringBuilder();
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            var access=AuraAccessibility.get();
+            state.append(TrackingService.live==null ? TrackingService.lastMessage : TrackingService.live.summary());
+            state.append(" • ").append(access==null ? "no service" : access.canAct() ? "allowed" : "blocked");
+        });
+        fail("Timed out waiting on the emulator. "+state);
+    }
+
+    private void awaitTarget(AtomicInteger focused,int launch) {
+        // A window event can describe the starting window. Wait until the real
+        // target has focus and has drawn, then allow the replayed aiming time.
+        awaitUi(() -> focused.get()==launch && AuraAccessibility.get().canAct());
+        SystemClock.sleep(595);
+        awaitUi(() -> AuraAccessibility.get().canAct());
     }
 
     @Test public void emulatorSessionStartsPausesAndStops() {
@@ -184,19 +200,22 @@ public class DeviceTest {
             // This test runs only on the disposable CI emulator. The second APK's
             // window must acknowledge the gestures at the expected coordinates.
             AtomicInteger taps=new AtomicInteger(), scrolls=new AtomicInteger(), spreads=new AtomicInteger();
-            AtomicInteger returned=new AtomicInteger();
+            AtomicInteger returned=new AtomicInteger(), focused=new AtomicInteger(), reverse=new AtomicInteger();
             ResultReceiver receiver=new ResultReceiver(null) {
                 @Override protected void onReceiveResult(int code,Bundle data) {
                     if (code==1) taps.incrementAndGet();
                     if (code==2) scrolls.incrementAndGet();
                     if (code==3) spreads.incrementAndGet();
                     if (code==4) returned.incrementAndGet();
+                    if (code==5) focused.incrementAndGet();
+                    if (code==6) reverse.incrementAndGet();
+                    android.util.Log.i("AuraDeviceTest","Target acknowledged "+code);
                 }
             };
             Intent probe=new Intent().setClassName(target,TestSurface.class.getName())
                     .putExtra("report",receiver);
             activity.onActivity(a -> a.startActivity(probe));
-            awaitUi(() -> AuraAccessibility.get().canAct());
+            awaitTarget(focused,1);
             replay(Motion.Action.TAP);
             awaitUi(() -> taps.get()==1);
             SystemClock.sleep(650);
@@ -205,7 +224,10 @@ public class DeviceTest {
             SystemClock.sleep(650);
             replay(Motion.Action.DOWN);
             awaitUi(() -> scrolls.get()==1);
-            android.util.Log.i("AuraDeviceTest","Test app received tap, zoom and scroll");
+            SystemClock.sleep(650);
+            replay(Motion.Action.UP);
+            awaitUi(() -> reverse.get()==1);
+            android.util.Log.i("AuraDeviceTest","Test app received tap, zoom and both scroll directions");
             SystemClock.sleep(650);
             replay(Motion.Action.BACK);
             awaitUi(() -> returned.get()==1 && !AuraAccessibility.get().canAct());
@@ -213,12 +235,18 @@ public class DeviceTest {
             instrumentation.runOnMainSync(() -> assertFalse(AuraAccessibility.get().perform(Motion.Action.TAP)));
             SystemClock.sleep(650);
             activity.onActivity(a -> a.startActivity(probe));
-            awaitUi(() -> AuraAccessibility.get().canAct());
+            awaitTarget(focused,2);
+            replay(Motion.Action.TAP);
+            awaitUi(() -> taps.get()==2);
+            SystemClock.sleep(650);
             replay(Motion.Action.HOME);
             awaitUi(() -> AuraAccessibility.get().atHome());
             android.util.Log.i("AuraDeviceTest","Home reached the launcher");
             instrumentation.runOnMainSync(() -> TrackingService.live.end("Stopped in emulator"));
-            assertEquals(1,taps.get());
+            assertEquals(2,taps.get());
+            assertEquals(1,spreads.get());
+            assertEquals(1,scrolls.get());
+            assertEquals(1,reverse.get());
             awaitUi(() -> TrackingService.live==null);
         } finally {
             instrumentation.runOnMainSync(() -> {

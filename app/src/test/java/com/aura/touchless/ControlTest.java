@@ -240,6 +240,17 @@ public final class ControlTest {
         check(focus.update("com.android.systemui",12,1800,apps));
         check(!focus.ready(5000));
     }
+    @Test public void framesTakenBeforeNewWindowSettlesCannotArmGestures() {
+        Guard.Focus focus=new Guard.Focus();
+        var apps=Set.of("simple.reader");
+        focus.update("simple.reader",1,0,apps);
+        check(focus.ready(500));
+        focus.update("simple.reader",2,600,apps);
+        check(!focus.ready(590));
+        check(!focus.ready(805));
+        check(focus.ready(860));
+        check(!focus.ready(805)); // Older frame delivered late
+    }
     @Test public void noAutoShutdownWhileFramesFlow() {
         StreamWatch watch=new StreamWatch();
         watch.begin(0);

@@ -11,6 +11,20 @@ public final class TestSurface extends Activity {
     private float downY, initialDistance;
     private boolean multi;
     private ResultReceiver report;
+    private boolean reportedFocus;
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused && report!=null && !reportedFocus) {
+            View root=getWindow().getDecorView();
+            root.postOnAnimation(() -> {
+                if (root.hasWindowFocus() && root.isShown() && !reportedFocus) {
+                    reportedFocus=true;
+                    report.send(5,null);
+                }
+            });
+        }
+    }
+
     @Override protected void onDestroy() {
         if (isFinishing() && report!=null) report.send(4,null);
         super.onDestroy();
@@ -42,6 +56,8 @@ public final class TestSurface extends Activity {
                         report.send(1,null);
                     } else if (downY-event.getY()>.20f*getHeight()) {
                         report.send(2,null);
+                    } else if (event.getY()-downY>.20f*getHeight()) {
+                        report.send(6,null);
                     }
                 }
                 return true;

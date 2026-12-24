@@ -63,9 +63,11 @@ public final class AuraAccessibility extends AccessibilityService {
                 && !getSystemService(KeyguardManager.class).isKeyguardLocked();
     }
 
-    boolean windowReady() {
-        return session!=null && focus.ready(SystemClock.elapsedRealtime());
+    boolean windowReady(long sampleTime) {
+        return session!=null && focus.ready(sampleTime);
     }
+
+    boolean windowReady() { return windowReady(SystemClock.elapsedRealtime()); }
 
     String idleReason() {
         if (focus.changing()) return "Switching apps";

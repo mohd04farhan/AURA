@@ -256,6 +256,13 @@ public final class TrackingService extends LifecycleService implements Vision.Li
                     center==null ? hint : "Look at the center dot",false);
             return;
         }
+        // An image may have been captured during the transition even when
+        // inference completes after it. Do not arm or consume gestures on it.
+        if (!access.windowReady(time)) {
+            motion.reset();
+            access.render(null,access.idleReason(),false);
+            return;
+        }
         deliver(motion.update(time,hand,eyes));
     }
 
