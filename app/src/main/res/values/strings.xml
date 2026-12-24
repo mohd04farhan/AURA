@@ -1,4 +1,6 @@
 <resources>
+    <string name="lens_description">Optional AURA task assistant. Reads controls in the chosen app during a reviewed task. Can scroll, select navigation controls and draft text. Read screen can take one app-window image for local OCR on Android 14+. Stop from the floating panel. Keep sensitive screens closed.</string>
+    <string name="drawing">Air drawing</string>
     <string name="training_count">Hold steady · %1$d / %2$d</string>
     <string name="accessibility_description">AURA shows a pointer and sends your gestures to Home and selected apps. It uses the foreground app name to limit input and does not request screen text. Start each session in AURA. Tap the AURA pill to find Stop. You can also stop from the notification.</string>
     <plurals name="allowed_apps">

@@ -35,6 +35,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".TaskActivity" android:exported="false" />
+        <service android:name=".Lens" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true" android:label="AURA 6 • Task access">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/lens" />
+        </service>
         <activity android:name="com.aura.touchless.PracticeActivity" android:exported="false" />
         <service android:name="com.aura.touchless.AuraAccessibility" android:exported="true"
             android:label="AURA 6" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">

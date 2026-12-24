@@ -152,6 +152,15 @@ public final class MainActivity extends ComponentActivity {
         home.setVisibility(View.GONE);
         add(hero,home,8);
         add(body,hero,20);
+        var task=card();
+        add(task,text(this,"AURA   /   ASSIST",12,MINT,true),0);
+        add(task,text(this,"One app, one task",21,WHITE,true),6);
+        add(task,text(this,"Speak or type a task, review each step and run it without the camera.",14,MUTED,false),5);
+        add(task,button(this,"Task assistant",MINT,v -> {
+            if(TrackingService.live!=null) { toast("Stop camera control first"); return; }
+            startActivity(new Intent(this,TaskActivity.class));
+        }),12);
+        add(body,task,12);
 
         LinearLayout tuning=card();
         sensitivity=new SensitivityControl(this);
@@ -457,6 +466,7 @@ public final class MainActivity extends ComponentActivity {
     }
 
     private void showStart() {
+        if(Lens.running()) { toast("Stop the current task first"); return; }
         if (AuraAccessibility.get()==null) { explain(); return; }
         if (!prefs.mode().manual() && prefs.cal(Prefs.rotation(this))==null) {
             request(CALIBRATE); return;

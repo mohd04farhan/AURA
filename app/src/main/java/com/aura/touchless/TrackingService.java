@@ -102,7 +102,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
             if (voiceEnabled) types|=ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
             startForeground(ID,notification,types);
         } else startForeground(ID,notification);
-        if (access==null || !access.unlocked() || checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED) {
+        if (Lens.running() || access==null || !access.unlocked() || checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED) {
             end("Unlock phone and check camera and accessibility access.");
             return;
         }

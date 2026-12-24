@@ -18,13 +18,15 @@ final class Nano {
         User task:
         """;
     static String plan(String task) throws Exception {
-        var model=GenerativeModelFutures.from(Generation.INSTANCE.getClient());
+        var client=Generation.INSTANCE.getClient();
+        var model=GenerativeModelFutures.from(client);
         try {
             if(model.checkStatus().get(6,TimeUnit.SECONDS)!=FeatureStatus.AVAILABLE) return null;
-            var request=new GenerateContentRequest.Builder(new TextPart(INSTRUCTION+task))
-                    .setMaxOutputTokens(160).build();
+            var builder=new GenerateContentRequest.Builder(new TextPart(INSTRUCTION+task));
+            builder.setMaxOutputTokens(160);
+            var request=builder.build();
             var result=model.generateContent(request).get(20,TimeUnit.SECONDS);
             return result.getCandidates().isEmpty() ? null : result.getCandidates().get(0).getText();
-        } finally { model.close(); }
+        } finally { client.close(); }
     }
 }

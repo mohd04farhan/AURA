@@ -157,7 +157,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
         if(sketch!=null) {
             var cursor=sketch.sample(time,hand,motion.options.pinch,motion.options.reach);
             board.setCursor(cursor);
-            status.setText("Air drawing");
+            status.setText(R.string.drawing);
             detail.setText(cursor.label);
             return;
         }
