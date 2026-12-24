@@ -54,6 +54,11 @@ final class ControlIsland extends LinearLayout {
         title=label;
         if (tint!=color) {
             tint=color;
+            if (isAttachedToWindow()) {
+                header.animate().cancel();
+                header.setAlpha(.76f);
+                header.animate().alpha(1f).setDuration(155).start();
+            }
             GradientDrawable dot=new GradientDrawable();
             dot.setShape(GradientDrawable.OVAL);
             dot.setColor(color);

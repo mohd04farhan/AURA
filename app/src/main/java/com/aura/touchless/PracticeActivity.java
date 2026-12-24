@@ -26,6 +26,8 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
     private Calibration.Fit fit;
     private PreviewView camera;
     private Board board;
+    private TypingPad pad;
+    private SessionOptions.Stats metrics;
     private TextView status, detail;
     private int rotation, hits, taps;
     private long feedbackAt, lastFrame, displayAt;
@@ -54,6 +56,12 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
         View shade=new View(this);
         shade.setBackgroundColor(fit==null ? 0x6305101c : 0xbc05101c);
         content.addView(shade);
+        if (fit==null && getIntent().getBooleanExtra("typing",false)) {
+            pad=new TypingPad(this);
+            var bounds=new FrameLayout.LayoutParams(-1,-1);
+            bounds.setMargins(dp(this,8),dp(this,108),dp(this,8),dp(this,70));
+            content.addView(pad,bounds);
+        }
         board=new Board();
         content.addView(board);
         LinearLayout panel=stack(this,12);
@@ -83,9 +91,10 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
             finish(); return;
         }
         if (motion!=null) motion.reset();
-        vision=new Vision(this,mode,prefs.saver(),this);
+        vision=new Vision(this,mode,prefs.speed(),this);
         vision.start(this,camera,rotation);
-        lastFrame=0;
+        lastFrame=0; fps=0;
+        metrics=new SessionOptions.Stats();
     }
 
     @Override public void waiting(String message) {
@@ -133,6 +142,8 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
             board.invalidate();
             return;
         }
+        metrics.add(mode==Motion.Mode.HAND ? hand!=null : eyes!=null,
+                (int)Math.max(0,SystemClock.elapsedRealtime()-time));
         Motion.Output out=motion.update(time,hand,eyes);
         board.setCursor(out);
         if (out.action!=Motion.Action.NONE) {
@@ -140,18 +151,18 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
             feedback=out.action.name()+"  •  simulated";
             if (out.action==Motion.Action.TAP) {
                 taps++;
-                boolean hit=board.hit();
+                boolean hit=pad==null ? board.hit() : pad.tap(board,board.px(),board.py());
                 if (hit) hits++;
-                feedback=hit ? "Target hit" : "Tap registered";
+                feedback=pad!=null ? (hit ? "Key selected" : "Aim for a key") : hit ? "Target hit" : "Tap registered";
             }
         }
         if (time>=displayAt || out.action!=Motion.Action.NONE) {
             displayAt=time+650;
-            status.setText(getString(R.string.score,hits,taps,Math.round(fps),
-                    Math.max(0,SystemClock.elapsedRealtime()-time)));
+            status.setText(pad==null ? getString(R.string.score,hits,taps,Math.round(fps),metrics.average())
+                    : metrics.display(fps));
         }
         String guide=time-feedbackAt<800 && feedback!=null ? feedback :
-                out.label+"  ·  Aim for the mint circle";
+                out.label+(pad==null ? " · "+metrics.percent()+"% detected" : " · Local draft");
         if (!guide.contentEquals(detail.getText())) detail.setText(guide);
     }
 
@@ -192,6 +203,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
             return Math.hypot(px()-point[0]*getWidth(),py()-point[1]*getHeight())<37*density;
         }
         @Override protected void onDraw(Canvas c) {
+            if (pad!=null) { super.onDraw(c); return; }
             var point=target();
             float x=point[0]*getWidth(), y=point[1]*getHeight();
             float r=(fit==null ? 37 : 22)*density;

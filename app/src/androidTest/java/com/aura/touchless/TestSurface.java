@@ -8,7 +8,7 @@ import android.view.View;
 
 /** Independent test APK window. Reports only a central tap, spread or upward swipe on itself. */
 public final class TestSurface extends Activity {
-    private float downY, initialDistance;
+    private float downX,downY, initialDistance;
     private boolean multi;
     private ResultReceiver report;
     private boolean reportedFocus;
@@ -38,7 +38,7 @@ public final class TestSurface extends Activity {
             @Override public boolean onTouchEvent(MotionEvent event) {
                 int action=event.getActionMasked();
                 if (action==MotionEvent.ACTION_DOWN) {
-                    downY=event.getY();
+                    downY=event.getY(); downX=event.getX();
                     multi=false;
                 }
                 if (action==MotionEvent.ACTION_POINTER_DOWN && event.getPointerCount()==2) {
@@ -50,6 +50,11 @@ public final class TestSurface extends Activity {
                     if (finalDistance-initialDistance>getWidth()*.25f) report.send(3,null);
                 }
                 if (action==MotionEvent.ACTION_UP && !multi) {
+                    if (downX<getWidth()*.35f && event.getX()>getWidth()*.65f &&
+                            Math.abs(downY-event.getY())<15 && event.getEventTime()-event.getDownTime()>400) {
+                        report.send(7,null);
+                        return true;
+                    }
                     if (Math.abs(event.getX()/getWidth()-.5f)>.12f) return true;
                     if (Math.abs(event.getY()/getHeight()-.5f)<.14f && Math.abs(downY-event.getY())<10) {
                         performClick();

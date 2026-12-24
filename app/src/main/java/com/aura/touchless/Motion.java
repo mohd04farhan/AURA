@@ -25,6 +25,10 @@ final class Motion {
     private final boolean pauseGestures;
     static final int MIN_SENSITIVITY=50, MAX_SENSITIVITY=200, DEFAULT_SENSITIVITY=100;
     private float gain=1f;
+    SessionOptions options=new SessionOptions();
+    private int scrollDirection;
+    private long nextScroll;
+    private float targetX,targetY;
     private long dt=40, poseLost=-1;
     private float lastGazeX, lastGazeY;
     private boolean gazeHistory;
@@ -80,7 +84,7 @@ final class Motion {
 
     private void releaseHand() {
         armed=held=acted=false;
-        lastPose=null; poseLost=-1;
+        lastPose=null; poseLost=-1; scrollDirection=0;
         pinchAt=-1;
     }
 
@@ -115,11 +119,16 @@ final class Motion {
             beforeX=gazeHistory ? lastGazeX : tx; beforeY=gazeHistory ? lastGazeY : ty;
             lastGazeX=rawX; lastGazeY=rawY; gazeHistory=true;
         }
-        float distance=(float)Math.hypot(tx-x,ty-y);
+        // Reduce shake around a stationary target without slowing directed sweeps.
+        float vx=tx-x, vy=ty-y;
+        float distance=(float)Math.hypot(vx,vy);
+        boolean reversing=tracked && (targetX-x)*vx+(targetY-y)*vy<0;
+        targetX=tx; targetY=ty;
         float fast=clamp(distance/(gaze ? .17f : .08f));
         float tau=gaze ? 132-96*fast : 55-39*fast;
         float alpha=tracked ? (float)(1-Math.exp(-Math.min(dt,95)/tau)) : 1f;
-        if (tracked && distance<(gaze ? .010f : .0025f)) alpha=0;
+        if (reversing && distance<(gaze ? .044f : .023f)) alpha*=.38f;
+        if (tracked && distance<(gaze ? .010f : .0035f)) alpha=0;
         x+=alpha*(tx-x); y+=alpha*(ty-y);
         tracked=true;
     }
@@ -150,7 +159,8 @@ final class Motion {
                 label="Look back at screen";
                 return output();
             }
-            if (action!=Action.TAP) smooth(tx,ty);
+            if (action!=Action.TAP && !(mode==Mode.HYBRID && hand!=null &&
+                    (pinchAt>=0 || (armed && hand.gap<.39f)))) smooth(tx,ty);
             label=mode==Mode.EYES ? "Wink to tap" : "Pinch to tap";
             if (mode==Mode.EYES || hand==null) {
                 releaseHand();
@@ -184,6 +194,7 @@ final class Motion {
         }
         poseLost=-1;
         if (pose!=lastPose) {
+            scrollDirection=0;
             lastPose=pose;
             poseAt=now;
             acted=false;
@@ -196,12 +207,22 @@ final class Motion {
                 label=acted ? "Lower fingers to repeat" : "Two fingers • slide";
                 float dx=hand.x-anchorX, dy=hand.y-anchorY;
                 float limit=Math.max(.050f,Math.min(.09f,hand.scale*.29f));
+                if (scrollDirection!=0) {
+                    if (dy*scrollDirection<limit*.68f || Math.abs(dx)>Math.abs(dy)) {
+                        scrollDirection=0;
+                    } else {
+                        label="Scrolling • lower to stop";
+                        if (now>=nextScroll && emit(scrollDirection<0 ? Action.DOWN : Action.UP,now))
+                            nextScroll=now+700;
+                    }
+                }
                 if (elapsed>=65 && !acted) {
                     Action choice=Action.NONE;
                     if (Math.abs(dy)>limit && Math.abs(dy)>1.10f*Math.abs(dx)) {
                         choice=dy<0 ? Action.DOWN : Action.UP;
                     } else if (Math.abs(dx)>limit*1.55f && Math.abs(dx)>1.17f*Math.abs(dy)) {
-                        choice=dx<0 ? Action.BACK : Action.RECENTS;
+                        choice=options.get(dx<0 ? SessionOptions.Shortcut.LEFT : SessionOptions.Shortcut.RIGHT);
+                        if (choice==Action.NONE) acted=true;
                     } else if (Math.abs(hand.span-anchorSpan)>.34f && Math.hypot(dx,dy)<.065f) {
                         choice=hand.span>anchorSpan ? Action.ZOOM_IN : Action.ZOOM_OUT;
                     }
@@ -209,15 +230,24 @@ final class Motion {
                         if (now<allowed) {
                             // Never replay a swipe that was made during a previous action.
                             anchorX=hand.x; anchorY=hand.y; anchorSpan=hand.span; poseAt=now;
-                        } else acted=emit(choice,now);
+                        } else {
+                            acted=emit(choice,now);
+                            if (acted && options.continuous && Math.abs(dy)>limit &&
+                                    Math.abs(dy)>1.10f*Math.abs(dx) && (choice==Action.DOWN || choice==Action.UP)) {
+                                scrollDirection=dy<0 ? -1 : 1;
+                                nextScroll=now+950;
+                            }
+                        }
                     }
                 }
             } else if (pose==PALM && !pauseGestures) {
                 label="Point with one finger";
             } else {
-                label=pose==PALM ? "Hold to pause" : "Hold for Home";
+                Action mapped=pose==PALM ? Action.PAUSE : options.get(SessionOptions.Shortcut.FIST);
+                if (mapped==Action.NONE) { label="Fist disabled"; return output(); }
+                label=pose==PALM ? "Hold to pause" : "Hold for "+SessionOptions.name(mapped);
                 progress=clamp(elapsed/(pose==PALM ? 2200f : 850f));
-                if (!acted && progress>=1) acted=emit(pose==PALM ? Action.PAUSE : Action.HOME,now);
+                if (!acted && progress>=1) acted=emit(mapped,now);
             }
         } else if (hand.gap>=.48f) {
             held=false; pinchAt=-1;

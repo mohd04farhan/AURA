@@ -41,6 +41,7 @@ public final class AuraAccessibility extends AccessibilityService {
     private final ArrayList<Button> navigation=new ArrayList<>();
     private Set<String> allowed;
     private boolean atTop=true;
+    final Drag drag=new Drag();
 
     @Override protected void onServiceConnected() {
         super.onServiceConnected();
@@ -54,6 +55,7 @@ public final class AuraAccessibility extends AccessibilityService {
                 SystemClock.elapsedRealtime(),allowed)) return;
         requestId++;
         pendingUntil=0;
+        drag.clear();
         pointer.setCursor(null);
         session.windowChanged();
         control.expand(false);
@@ -104,6 +106,10 @@ public final class AuraAccessibility extends AccessibilityService {
         windows=getSystemService(WindowManager.class);
         pointer=new Pointer(this);
         control=new ControlIsland(this);
+        control.header.setOnClickListener(v -> {
+            drag.clear();
+            control.expand(!control.expanded());
+        });
         shortcuts.add(control.header);
         status=text(this,"Starting camera",13,MINT,true);
         status.setGravity(Gravity.CENTER);
@@ -140,6 +146,15 @@ public final class AuraAccessibility extends AccessibilityService {
             navigation.add(center);
         }
         add(control.panel,nav,4);
+        Button dragKey=button(this,"Drag",EDGE,v -> {
+            if (!session.active() || !canAct()) return;
+            control.expand(false);
+            drag.begin(SystemClock.elapsedRealtime());
+            control.state("Pick",AMBER);
+        });
+        navigation.add(dragKey);
+        shortcuts.add(dragKey);
+        add(control.panel,dragKey,4);
         for (int i=0;i<buttons.getChildCount();i++) shortcuts.add((Button)buttons.getChildAt(i));
         atTop=true;
         var p=params(control.width(),-2,true);
@@ -176,6 +191,7 @@ public final class AuraAccessibility extends AccessibilityService {
 
     @Override public void onConfigurationChanged(android.content.res.Configuration config) {
         super.onConfigurationChanged(config);
+        drag.clear();
         place();
     }
 
@@ -189,12 +205,14 @@ public final class AuraAccessibility extends AccessibilityService {
 
     void render(Motion.Output current, String message, boolean paused) {
         if (session==null) return;
+        if (paused || !windowReady() || current==null || !current.visible) drag.clear();
         pointer.setCursor(paused || !windowReady() ? null : current);
         updateStatus(message,paused);
     }
 
     void waiting(String message,boolean park) {
         if (session==null) return;
+        drag.clear();
         if (park && session.active() && canAct()) pointer.park();
         else pointer.setCursor(null);
         updateStatus(message,!session.active());
@@ -208,10 +226,13 @@ public final class AuraAccessibility extends AccessibilityService {
         boolean enabled=!paused && windowReady();
         if (paused) control.state("Paused",AMBER);
         else if (!enabled) control.state("Idle",MUTED);
+        else if (drag.active(SystemClock.elapsedRealtime())) control.state(drag.picked() ? "Drop" : "Pick",AMBER);
+        else if (message.startsWith("Look at the center")) control.state("Center",AMBER);
+        else if (message.startsWith("Scrolling")) control.state("Scroll",MINT);
         else if (pointer.cursor.parked()) control.state("Waiting",AMBER);
         else if (!pointer.cursor.shown()) control.state("Standby",MUTED);
         else if (message.startsWith("Two fingers")) control.state("Slide",MINT);
-        else if (message.startsWith("Hold for Home")) control.state("Hold",AMBER);
+        else if (message.startsWith("Hold for ")) control.state("Hold",AMBER);
         else control.state("Live",MINT);
         for (Button b:navigation) if (b.isEnabled()!=enabled) {
             b.setEnabled(enabled);
@@ -223,7 +244,7 @@ public final class AuraAccessibility extends AccessibilityService {
         long now=SystemClock.elapsedRealtime();
         if (!canAct() || !session.active() || now-dispatched<365 || now<pendingUntil || !pointer.isAttachedToWindow()
                 || pointer.getHeight()<=2 || pointer.getWidth()<=2) return false;
-        if (action!=Motion.Action.TAP) dispatched=now;
+        if (action!=Motion.Action.TAP) { dispatched=now; drag.clear(); }
         switch (action) {
             case HOME: return performGlobalAction(GLOBAL_ACTION_HOME);
             case BACK: return performGlobalAction(GLOBAL_ACTION_BACK);
@@ -247,6 +268,21 @@ public final class AuraAccessibility extends AccessibilityService {
                 boolean handled=shortcutAt(x,y);
                 dispatched=now;
                 return handled;
+            }
+            if (drag.active(now)) {
+                if (!drag.picked()) {
+                    drag.pick(x,y,now);
+                    control.state("Drop",AMBER);
+                    return true;
+                }
+                float sx=drag.x,sy=drag.y;
+                drag.clear();
+                if (Math.hypot(x-sx,y-sy)<dp(this,12) || bar.contains((int)sx,(int)sy)) return false;
+                dispatched=now;
+                path.moveTo(sx,sy);
+                path.lineTo(x,y);
+                return sendGesture(new GestureDescription.Builder()
+                        .addStroke(new GestureDescription.StrokeDescription(path,0,560)).build());
             }
             dispatched=now;
             path.moveTo(x,y);
@@ -297,6 +333,7 @@ public final class AuraAccessibility extends AccessibilityService {
     void detach(TrackingService source) {
         if (session!=source) return;
         session=null;
+        drag.clear();
         focus=null; requestId++; navigation.clear();
         allowed=null;
         shortcuts.clear();

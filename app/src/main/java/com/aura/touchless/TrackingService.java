@@ -46,6 +46,10 @@ public final class TrackingService extends LifecycleService implements Vision.Li
     private int rotation;
     private String hint;
     private float fps;
+    private SessionOptions.Stats measurements=new SessionOptions.Stats();
+    private final SessionOptions.ReturnDetector returning=new SessionOptions.ReturnDetector();
+    private boolean automatic, autoCenter;
+    String diagnostic() { return measurements.display(fps); }
     private boolean delayed;
 
     private long now() { return SystemClock.elapsedRealtime(); }
@@ -115,9 +119,12 @@ public final class TrackingService extends LifecycleService implements Vision.Li
 
     private void startCamera() {
         motion.reset();
+        measurements=new SessionOptions.Stats();
+        autoCenter=prefs.autoCenter() && motion.mode!=Motion.Mode.HAND;
+        returning.reset();
         delayed=false; cameraState=null; lastFrame=0; fps=0; switched=now(); statsAt=0;
         stats=""; hintUntil=0; center=null;
-        vision=new Vision(this,motion.mode,prefs.saver(),this);
+        vision=new Vision(this,motion.mode,prefs.speed(),this);
         vision.start(this,null,rotation);
         access.render(null,"AURA  •  Starting",false);
     }
@@ -171,6 +178,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
     void windowChanged() {
         if (ending || motion==null) return;
         switched=now();
+        returning.reset();
         hintUntil=0; center=null;
         motion.reset();
         cancelVoice();
@@ -200,10 +208,13 @@ public final class TrackingService extends LifecycleService implements Vision.Li
         return false;
     }
 
-    void recenter() {
+    void recenter() { recenter(false); }
+
+    private void recenter(boolean guided) {
         if (!active() || needsRotation || motion.cal==null || center!=null) return;
         motion.reset();
         cancelVoice();
+        automatic=guided;
         center=new Calibration.Center();
         centeredAt=now();
         hintUntil=0;
@@ -221,6 +232,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
         if (!active()) return;
         cameraState=null;
         motion.reset();
+        returning.reset();
         delayed=true;
         lastFrame=now();
         access.waiting("Slow frame • waiting",!needsRotation && voice==null && center==null);
@@ -237,15 +249,22 @@ public final class TrackingService extends LifecycleService implements Vision.Li
         }
         age=(int)Math.max(0,now()-time);
         lastFrame=time;
+        measurements.add(motion.mode==Motion.Mode.HAND ? hand!=null : eyes!=null,age);
         if (time>=statsAt) {
             statsAt=time+850;
-            stats=fps>0 ? " · "+Math.round(fps)+" fps · "+age+" ms" : "";
+            stats=fps>0 ? "\n"+diagnostic() : "";
         }
+        if (autoCenter && center==null && voice==null && access.windowReady(time)
+                && returning.update(eyes!=null,time)) recenter(true);
         if (center!=null) {
             if (center.add(eyes,time)) {
                 Calibration c=center.apply(motion.cal);
+                if (automatic && c!=null) {
+                    var mid=new Signals.Eyes(c.cx,c.cy,c.right,c.left);
+                    if (Math.hypot(motion.cal.x(mid)-.5f,motion.cal.y(mid)-.5f)>.16f) c=null;
+                }
                 if (c!=null) {
-                    prefs.save(rotation,c);
+                    if (!automatic) prefs.save(rotation,c);
                     motion=prefs.controller(motion.mode,c);
                 }
                 center=null;

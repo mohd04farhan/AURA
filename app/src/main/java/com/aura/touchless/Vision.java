@@ -43,7 +43,8 @@ final class Vision implements AutoCloseable {
     private final Context app;
     private final Listener listener;
     private final Motion.Mode mode;
-    private final int interval;
+    private final SessionOptions.Speed speed;
+    private long absent=-1;
     private final StreamWatch watchdog=new StreamWatch();
     private LifecycleOwner owner;
     private PreviewView view;
@@ -60,11 +61,11 @@ final class Vision implements AutoCloseable {
     private HandLandmarker hand;
     private FaceLandmarker face;
 
-    Vision(Context ctx, Motion.Mode mode, boolean saver, Listener listener) {
+    Vision(Context ctx, Motion.Mode mode, SessionOptions.Speed speed, Listener listener) {
         this.app=ctx.getApplicationContext();
         this.mode=mode;
         this.listener=listener;
-        interval=saver ? 84 : 29;
+        this.speed=speed;
     }
 
     void start(LifecycleOwner owner, PreviewView view, int rotation) {
@@ -202,7 +203,7 @@ final class Vision implements AutoCloseable {
         Bitmap bitmap=null;
         try {
             long time=SystemClock.elapsedRealtime();
-            if (closed || id!=generation || time-previous<interval) return;
+            if (closed || id!=generation || time-previous<speed.interval(absent<0 ? 0 : time-absent)) return;
             previous=time;
             bitmap=frame.toBitmap();
             int width=bitmap.getWidth();
@@ -215,6 +216,8 @@ final class Vision implements AutoCloseable {
                         Signals.hand(coords(hands.get(0),aspect),aspect);
                 Signals.Eyes e=faces==null || faces.isEmpty() ? null :
                         Signals.eyes(coords(faces.get(0),aspect));
+                if (mode==Motion.Mode.HAND ? h!=null : e!=null) absent=-1;
+                else if (absent<0) absent=time;
                 ui.post(() -> {
                     if (closed || generation!=id || watchdog.reconnecting()) return;
                     long delivered=SystemClock.elapsedRealtime();

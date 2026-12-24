@@ -434,4 +434,80 @@ public final class ControlTest {
             eq(m.update(620,new Signals.Hand(.33f,.5f,.8f,TWO),null).action,BACK);
         }
     }
+
+    @Test public void verticalScrollRepeatsOnlyWhileHeld() {
+        for (int sign:new int[]{-1,1}) {
+            var engine=warm(HAND);
+            engine.options.continuous=true;
+            var moved=new Signals.Hand(.5f,.5f+sign*.14f,.8f,TWO);
+            engine.update(600,pose(TWO,.8f),null);
+            eq(engine.update(750,moved,null).action,sign<0 ? DOWN : UP);
+            for (int t=850;t<1700;t+=100) eq(engine.update(t,moved,null).action,NONE);
+            eq(engine.update(1700,moved,null).action,sign<0 ? DOWN : UP);
+            for (int t=1800;t<2400;t+=100) eq(engine.update(t,moved,null).action,NONE);
+            eq(engine.update(2400,moved,null).action,sign<0 ? DOWN : UP);
+            engine.update(2500,null,null);
+            for (int t=2600;t<4400;t+=100) eq(engine.update(t,moved,null).action,NONE);
+        }
+    }
+    @Test public void returningToNeutralStopsScroll() {
+        var m=warm(HAND);
+        m.options.continuous=true;
+        m.update(600,pose(TWO,.8f),null);
+        var up=new Signals.Hand(.5f,.36f,.8f,TWO);
+        eq(m.update(720,up,null).action,DOWN);
+        m.update(820,pose(TWO,.8f),null);
+        for (int t=900;t<=3000;t+=100) eq(m.update(t,up,null).action,NONE);
+    }
+    @Test public void horizontalRemapNeverAutoRepeats() {
+        var m=warm(HAND);
+        m.options.continuous=true;
+        m.options.assign(SessionOptions.Shortcut.LEFT,"UP");
+        var left=new Signals.Hand(.25f,.5f,.8f,TWO);
+        m.update(600,pose(TWO,.8f),null);
+        eq(m.update(710,left,null).action,UP);
+        for (int t=810;t<=3000;t+=100) eq(m.update(t,left,null).action,NONE);
+        m.options.assign(SessionOptions.Shortcut.LEFT,"TAP");
+        eq(m.options.get(SessionOptions.Shortcut.LEFT),BACK);
+        m.options.assign(SessionOptions.Shortcut.FIST,"NONE");
+        for(int t=3100;t<=5100;t+=100) eq(m.update(t,pose(FIST,.7f),null).action,NONE);
+    }
+    @Test public void detectorRequiresPriorTrackingAndCooldown() {
+        var d=new SessionOptions.ReturnDetector();
+        check(!d.update(false,0) && !d.update(true,3000));
+        check(!d.update(false,3500) && !d.update(true,3700));
+        check(!d.update(false,4000) && d.update(true,6000));
+        check(!d.update(false,6200) && !d.update(true,9800));
+        d.update(false,29000); d.reset();
+        check(!d.update(true,32000));
+    }
+    @Test public void rollingWindowDropsOldMeasurements() {
+        var s=new SessionOptions.Stats();
+        for(int i=0;i<30;i++) { s.add(true,50); s.add(false,30); }
+        check(s.average()==40 && s.percent()==50);
+        for(int i=0;i<60;i++) s.add(true,100);
+        check(s.average()==100 && s.percent()==100);
+    }
+    @Test public void powerModesThrottleIdleAnalysis() {
+        check(SessionOptions.Speed.FAST.interval(10000)==20);
+        check(SessionOptions.Speed.SAVER.interval(0)==82);
+        check(SessionOptions.Speed.SAVER.interval(3000)==170);
+        check(SessionOptions.Speed.BALANCED.interval(3000)==100);
+        check(SessionOptions.Speed.BALANCED.interval(0)==40);
+    }
+    @Test public void dragExpiresAndForgetsOrigin() {
+        var drag=new Drag();
+        drag.begin(1); drag.pick(100,200,6000);
+        check(drag.picked() && drag.active(17000));
+        check(!drag.active(18000) && !drag.picked() && drag.x==0);
+        drag.begin(19000); drag.pick(150,200,20000); drag.clear();
+        check(!drag.active(20500) && !drag.picked());
+    }
+    @Test public void hybridKeepsAimDuringClosingPinch() {
+        var m=warm(HYBRID);
+        m.update(600,CLOSE,gaze(-.04f,0));
+        var o=m.update(700,CLOSE,gaze(-.04f,0));
+        eq(o.action,TAP);
+        check(Math.abs(o.x-.5f)<.001f);
+    }
 }

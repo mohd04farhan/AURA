@@ -69,12 +69,39 @@ public class DeviceTest {
         android.util.Log.i("AuraDeviceTest","Island control "+label);
     }
 
+    @Test public void typeByAimingAtKeys() {
+        try (var activity=ActivityScenario.launch(MainActivity.class)) {
+            var pad=new AtomicReference<TypingPad>();
+            activity.onActivity(a -> {
+                var keyboard=new TypingPad(a);
+                a.addContentView(keyboard,new ViewGroup.LayoutParams(-1,-1));
+                pad.set(keyboard);
+            });
+            awaitUi(() -> pad.get().getWidth()>0);
+            activity.onActivity(a -> {
+                TypingPad keyboard=pad.get();
+                for (String key:new String[]{"Shift","A","Shift","u","r","a","Space","123","3","0","Del"}) {
+                    Button b=find(keyboard,key);
+                    assertNotNull(key,b);
+                    int[] at=new int[2],origin=new int[2];
+                    b.getLocationOnScreen(at);
+                    keyboard.getLocationOnScreen(origin);
+                    assertTrue(keyboard.tap(keyboard,at[0]-origin[0]+b.getWidth()*.5f,
+                            at[1]-origin[1]+b.getHeight()*.5f));
+                }
+                assertEquals("Aura 3",keyboard.draft());
+                assertFalse(keyboard.tap(keyboard,-10,-10));
+                android.util.Log.i("AuraDeviceTest","Typing by cursor coordinates, Shift, numbers and delete passed");
+            });
+        }
+    }
+
     @Test public void dashboardOpensIdle() {
         try (var activity=ActivityScenario.launch(MainActivity.class)) {
             activity.onActivity(a -> {
                 assertNull(TrackingService.live);
                 assertNotNull(a.findViewById(android.R.id.content));
-                assertEquals("com.aura.touchless.v22",a.getPackageName());
+                assertEquals("com.aura.touchless.v30",a.getPackageName());
                 assertTrue(a.island.header.isShown());
                 assertFalse(a.island.expanded());
                 assertFalse(find(a.island,"Start phone control").isShown());
@@ -312,7 +339,7 @@ public class DeviceTest {
             awaitUi(() -> TrackingService.live!=null && TrackingService.live.sawCameraFrame());
             // This test runs only on the disposable CI emulator. The second APK's
             // window must acknowledge the gestures at the expected coordinates.
-            AtomicInteger taps=new AtomicInteger(), scrolls=new AtomicInteger(), spreads=new AtomicInteger();
+            AtomicInteger drags=new AtomicInteger(), taps=new AtomicInteger(), scrolls=new AtomicInteger(), spreads=new AtomicInteger();
             AtomicInteger returned=new AtomicInteger(), focused=new AtomicInteger(), reverse=new AtomicInteger();
             ResultReceiver receiver=new ResultReceiver(null) {
                 @Override protected void onReceiveResult(int code,Bundle data) {
@@ -322,6 +349,7 @@ public class DeviceTest {
                     if (code==4) returned.incrementAndGet();
                     if (code==5) focused.incrementAndGet();
                     if (code==6) reverse.incrementAndGet();
+                    if (code==7) drags.incrementAndGet();
                     android.util.Log.i("AuraDeviceTest","Target acknowledged "+code);
                 }
             };
@@ -388,6 +416,18 @@ public class DeviceTest {
             replay(Motion.Action.UP);
             awaitUi(() -> reverse.get()==1);
             android.util.Log.i("AuraDeviceTest","Test app received tap, zoom and both scroll directions");
+            SystemClock.sleep(650);
+            instrumentation.runOnMainSync(() -> {
+                var access=AuraAccessibility.get();
+                var service=TrackingService.live;
+                useIsland(access.control,"Drag");
+                service.deliver(new Motion.Output(.25f,.60f,0,true,true,"Pick",Motion.Action.TAP));
+                assertTrue(access.drag.picked());
+                service.deliver(new Motion.Output(.75f,.60f,0,true,true,"Drop",Motion.Action.TAP));
+                assertFalse(access.drag.picked());
+            });
+            awaitUi(() -> drags.get()==1);
+            android.util.Log.i("AuraDeviceTest","Second app confirmed a horizontal drag");
             SystemClock.sleep(650);
             replay(Motion.Action.BACK);
             awaitUi(() -> returned.get()==1 && !AuraAccessibility.get().canAct());

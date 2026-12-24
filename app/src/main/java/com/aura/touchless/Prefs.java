@@ -33,10 +33,21 @@ final class Prefs {
     Motion controller(Motion.Mode mode,Calibration calibration) {
         Motion controller=new Motion(mode,calibration,gesturePause());
         controller.sensitivity(sensitivity(mode));
+        controller.options=options();
         return controller;
     }
 
-    boolean saver() { return data.getBoolean("saver",false); }
+    SessionOptions options() {
+        SessionOptions config=new SessionOptions();
+        config.continuous=data.getBoolean("continuous",false);
+        for (SessionOptions.Shortcut key:SessionOptions.Shortcut.values())
+            config.assign(key,data.getString("assign_"+key.name(),key.standard.name()));
+        return config;
+    }
+    SessionOptions.Speed speed() {
+        return SessionOptions.Speed.valueOf(data.getString("speed","BALANCED"));
+    }
+    boolean autoCenter() { return data.getBoolean("autoCenter",false); }
     boolean gesturePause() { return data.getBoolean("gesturePause",false); }
     boolean voice() { return data.getBoolean("voice",false); }
     Calibration cal(int rotation) { return Calibration.decode(data.getString("eyes"+rotation,null)); }
