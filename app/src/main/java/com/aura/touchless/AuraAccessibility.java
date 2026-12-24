@@ -306,6 +306,28 @@ public final class AuraAccessibility extends AccessibilityService {
                 || pointer.getHeight()<=2 || pointer.getWidth()<=2) return false;
         if (action!=Motion.Action.TAP) { dispatched=now; drag.clear(); }
         switch (action) {
+            case LOUDER: case QUIETER:
+                media(action==Motion.Action.LOUDER ? 1 : -1); return true;
+            case BRIGHTER: case DIMMER:
+                return Shortcuts.brightness(this,action==Motion.Action.BRIGHTER);
+            case FAVORITE:
+                if(!atHome()) return false;
+                return Shortcuts.launch(this);
+            case PAD_A: case PAD_B:
+                if(control.expanded() || atHome()) return false;
+                String pkg=focus.current();
+                if(pkg==null || !allowed.contains(pkg)) return false;
+                int point=new Prefs(this).data.getInt(Shortcuts.key(pkg,Prefs.rotation(this),action==Motion.Action.PAD_A),-1);
+                if(point<0) return false;
+                int[] origin=new int[2],pill=new int[2];
+                pointer.getLocationOnScreen(origin); control.getLocationOnScreen(pill);
+                float px=origin[0]+pointer.getWidth()*(point/100)/100f;
+                float py=origin[1]+pointer.getHeight()*(point%100)/100f;
+                if(new Rect(pill[0],pill[1],pill[0]+control.getWidth(),pill[1]+control.getHeight()).contains((int)px,(int)py))
+                    return false;
+                Path pad=new Path(); pad.moveTo(px,py);
+                return sendGesture(new GestureDescription.Builder()
+                        .addStroke(new GestureDescription.StrokeDescription(pad,0,55)).build());
             case HOME: return performGlobalAction(GLOBAL_ACTION_HOME);
             case BACK: return performGlobalAction(GLOBAL_ACTION_BACK);
             case RECENTS: return performGlobalAction(GLOBAL_ACTION_RECENTS);

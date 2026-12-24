@@ -34,6 +34,33 @@ public final class TestSurface extends Activity {
         super.onCreate(state);
         report=getIntent().getParcelableExtra("report");
         if (report==null) { finish(); return; }
+        if(getIntent().getBooleanExtra("agent",false)) {
+            var body=new android.widget.LinearLayout(this);
+            body.setOrientation(android.widget.LinearLayout.VERTICAL);
+            var title=new android.widget.TextView(this);
+            title.setText("AURA fixture");
+            title.setTextSize(30);
+            var button=new android.widget.Button(this);
+            button.setText("Search");
+            var field=new android.widget.EditText(this);
+            field.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+            field.setVisibility(View.GONE);
+            field.setShowSoftInputOnFocus(false);
+            field.addTextChangedListener(new android.text.TextWatcher() {
+                public void afterTextChanged(android.text.Editable value) {
+                    if(value.toString().equals("sample note")) report.send(9,null);
+                }
+                public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+                public void onTextChanged(CharSequence s,int start,int before,int count) {}
+            });
+            button.setOnClickListener(v -> {
+                field.setVisibility(View.VISIBLE);
+                field.requestFocus();
+                report.send(8,null);
+            });
+            body.addView(title); body.addView(button); body.addView(field);
+            setContentView(body); return;
+        }
         View surface=new View(this) {
             @Override public boolean onTouchEvent(MotionEvent event) {
                 int action=event.getActionMasked();

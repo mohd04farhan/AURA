@@ -785,4 +785,51 @@ public final class ControlTest {
         eq(m.update(600,CLOSE,null).action,NONE);
         for(int t=900;t<=1800;t+=100) eq(m.update(t,CLOSE,null).action,NONE);
     }
+    @Test public void constrainedTaskGrammarAndDraft() {
+        var plan=Plan.parse("Please tap Search then type Hello World");
+        eq(plan.steps.size(),2); eq(plan.steps.get(1).text,"Hello World");
+        eq(Plan.parse("Search for SQL").steps.size(),2);
+        eq(Plan.parse("neeche jao phir screen padho").steps.get(1).kind,Plan.Kind.READ);
+        eq(Plan.parse("Scroll up then scroll down then tap Library then read screen").steps.size(),4);
+    }
+    @Test public void unsupportedPlansCannotPartiallyExecute() {
+        for(String s:new String[]{"Tap Send","tap Pay","tap Delete","tap Home then type password",
+                "Tap Search then type 123456","type draft then tap Search","tap Search\nthen type word",
+                "click Search now","scroll up then scroll up then scroll up then scroll up then read screen",
+                "read screen then scroll down","Search for ","tap Search then delete","type abc\u202edef"}) check(Plan.parse(s)==null);
+    }
+    @Test public void sensitiveSurfaceAndAppChecks() {
+        check(!Plan.allowedTarget("com.bank.secret") && !Plan.allowedTarget("com.foo.vault"));
+        check(Plan.allowedTarget("dev.aura.controltest"));
+        check(Plan.sensitive("Enter your PIN") && Plan.sensitive("Verify OTP"));
+        check(!Plan.sensitive("Library"));
+        check(Plan.matchesLabel("search","SEARCH",null));
+        check(!Plan.matchesLabel("search","Search","Send"));
+    }
+    @Test public void holdThenAwayOnlyAfterFirstMeasurement() {
+        var a=new FrameTuning.Absence();
+        check(!a.pause(0,false) && !a.pause(30000,false));
+        check(!a.pause(30500,true) && !a.pause(31000,false) && !a.pause(45000,false));
+        check(a.pause(46000,false));
+        a.reset(); check(!a.pause(80000,false));
+    }
+    @Test public void predictionIsBoundedAndCancelledByReversals() {
+        var f=new FrameTuning();
+        f.predict(.5f,.5f,.46f,.5f,30); eq(f.x,.5f);
+        f.predict(.54f,.5f,.5f,.5f,30);
+        check(f.x>.54f && f.x<.562f);
+        f.predict(.5f,.5f,.54f,.5f,30); eq(f.x,.5f);
+        f.predict(.46f,.5f,.5f,.5f,150); eq(f.x,.46f);
+        f.reset(); f.predict(.36f,.5f,.46f,.5f,30); eq(f.x,.36f);
+        eq(FrameTuning.boost(185),1f); check(FrameTuning.boost(20)<=1.55f && FrameTuning.boost(20)>1);
+    }
+    @Test public void distinctVoiceAndGestureActions() {
+        eq(Motion.spoken("volume up"),LOUDER); eq(Motion.spoken("open favorite"),FAVORITE);
+        eq(Motion.spoken("dimmer"),DIMMER); eq(Motion.spoken("don't open favorite"),NONE);
+        var m=warm(HAND);
+        m.options.assign(SessionOptions.Shortcut.LEFT,"PAD_A");
+        m.update(600,pose(TWO,.8f),null);
+        eq(m.update(750,new Signals.Hand(.23f,.5f,.8f,TWO),null).action,PAD_A);
+        eq(m.update(950,new Signals.Hand(.19f,.5f,.8f,TWO),null).action,NONE);
+    }
 }

@@ -10,7 +10,7 @@ final class Motion {
         boolean manual() { return this==HAND || this==AIR || this==TOUCH; }
         boolean wink() { return this==HEAD || this==EYES; }
     }
-    enum Action { NONE, TAP, UP, DOWN, ZOOM_IN, ZOOM_OUT, BACK, HOME, RECENTS, PAUSE, STOP }
+    enum Action { NONE, TAP, UP, DOWN, ZOOM_IN, ZOOM_OUT, BACK, HOME, RECENTS, PAUSE, STOP, LOUDER, QUIETER, BRIGHTER, DIMMER, FAVORITE, PAD_A, PAD_B }
 
     static final class Output {
         final float x, y, progress;
@@ -34,6 +34,7 @@ final class Motion {
     final IntentGate.Plane plane=new IntentGate.Plane();
     final IntentGate.Expression faceGate=new IntentGate.Expression();
     private float shake;
+    private final FrameTuning prediction=new FrameTuning();
     private boolean special;
     boolean reading() { return options.reading || (options.eyeScroll && (mode==Mode.EYES || mode==Mode.HYBRID)); }
     boolean stableAim(Signals.Hand h, Signals.Eyes e) {
@@ -95,7 +96,7 @@ final class Motion {
 
     void reset() {
         assist.reset(); anchored=false;
-        shake=0; plane.reset(); poseHold.reset(); faceGate.reset();
+        prediction.reset(); shake=0; plane.reset(); poseHold.reset(); faceGate.reset();
         last=-1;
         tracked=false;
         eyesOpen=false; gazeHistory=false;
@@ -142,6 +143,10 @@ final class Motion {
             lastGazeX=rawX; lastGazeY=rawY; gazeHistory=true;
         }
         // Reduce shake around a stationary target without slowing directed sweeps.
+        if(mode==Mode.HAND && options.predict && tracked) {
+            prediction.predict(tx,ty,targetX,targetY,dt);
+            tx=prediction.x; ty=prediction.y;
+        }
         float vx=tx-x, vy=ty-y;
         float distance=(float)Math.hypot(vx,vy);
         boolean reversing=tracked && (targetX-x)*vx+(targetY-y)*vy<0;
@@ -401,6 +406,11 @@ final class Motion {
         if (phrase==null) return Action.NONE;
         switch (phrase.toLowerCase(Locale.ROOT).trim().replaceAll("[.!?]+$", "")) {
             case "tap here": case "click here": return Action.TAP;
+            case "volume up": return Action.LOUDER;
+            case "volume down": return Action.QUIETER;
+            case "brighter": return Action.BRIGHTER;
+            case "dimmer": return Action.DIMMER;
+            case "open favorite": case "open favourite": return Action.FAVORITE;
             case "home": case "go home": return Action.HOME;
             case "back": case "go back": return Action.BACK;
             case "scroll up": return Action.UP;

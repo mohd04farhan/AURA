@@ -55,8 +55,9 @@ public final class TrackingService extends LifecycleService implements Vision.Li
     private SessionOptions.Stats measurements=new SessionOptions.Stats();
     private final SessionOptions.ReturnDetector returning=new SessionOptions.ReturnDetector();
     private boolean automatic, autoCenter;
-    String diagnostic() { return measurements.display(fps); }
-    private boolean delayed;
+    String diagnostic() { return measurements.display(fps)+(vision==null ? "" : vision.gpu ? " · GPU" : " · CPU"); }
+    private boolean delayed, pauseAway;
+    private final FrameTuning.Absence away=new FrameTuning.Absence();
 
     private long now() { return SystemClock.elapsedRealtime(); }
     boolean active() { return live==this && !paused && !ending; }
@@ -126,6 +127,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
     private void startCamera() {
         motion.reset();
         measurements=new SessionOptions.Stats();
+        away.reset(); pauseAway=prefs.data.getBoolean("away",false);
         autoCenter=prefs.autoCenter() && !motion.mode.manual();
         returning.reset();
         delayed=false; cameraState=null; lastFrame=0; fps=0; switched=now(); statsAt=0;
@@ -279,6 +281,7 @@ public final class TrackingService extends LifecycleService implements Vision.Li
         age=(int)Math.max(0,now()-time);
         lastFrame=time;
         boolean valid=motion.mode.manual() ? hand!=null : eyes!=null;
+        if(pauseAway && away.pause(time,valid)) { togglePause("Away • camera off"); return; }
         measurements.add(valid,age);
         report.frame(time,age,valid,vision.heat,vision.limited);
         if (time>=statsAt) {

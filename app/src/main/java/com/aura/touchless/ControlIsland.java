@@ -22,7 +22,7 @@ final class ControlIsland extends LinearLayout {
         super(context);
         setOrientation(VERTICAL);
         setGravity(Gravity.CENTER_HORIZONTAL);
-        setBackground(box(context,0xff05090e,0xff354453,26));
+        setBackground(box(context,light ? 0xfff9ffff : 0xff05090e,EDGE,26));
         setElevation(dp(context,6));
         header=button(context,"",0x00000000,v -> expand(!expanded));
         header.setSingleLine(true);
@@ -82,9 +82,10 @@ final class ControlIsland extends LinearLayout {
         panel.animate().cancel();
         panel.setVisibility(expanded ? VISIBLE : GONE);
         if (expanded) {
+            panel.setScaleX(.94f);
             panel.setAlpha(0f);
             panel.setTranslationY(-dp(getContext(),4));
-            panel.animate().alpha(1f).translationY(0f).setDuration(140).start();
+            panel.animate().alpha(1f).scaleX(1f).translationY(0f).setDuration(205).start();
         }
         updateHeader();
         // Resize the actual touchable frame as well as the pill. An invisible

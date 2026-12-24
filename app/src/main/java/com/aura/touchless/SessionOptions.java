@@ -30,17 +30,22 @@ final class SessionOptions {
         Shortcut(String label,Action action) { this.label=label; standard=action; }
     }
     static final Action[] CHOICES={Action.BACK,Action.HOME,Action.RECENTS,Action.UP,Action.DOWN,
-            Action.ZOOM_IN,Action.ZOOM_OUT,Action.NONE};
+            Action.ZOOM_IN,Action.ZOOM_OUT,Action.LOUDER,Action.QUIETER,Action.BRIGHTER,Action.DIMMER,
+            Action.FAVORITE,Action.PAD_A,Action.PAD_B,Action.NONE};
     static String name(Action action) {
         return switch(action) {
             case UP -> "Scroll up"; case DOWN -> "Scroll down";
             case BACK -> "Back"; case HOME -> "Home"; case RECENTS -> "Recents";
             case ZOOM_IN -> "Zoom in"; case ZOOM_OUT -> "Zoom out";
+            case LOUDER -> "Volume +"; case QUIETER -> "Volume −";
+            case BRIGHTER -> "Brightness +"; case DIMMER -> "Brightness −";
+            case FAVORITE -> "Open favorite from Home";
+            case PAD_A -> "Game point A"; case PAD_B -> "Game point B";
             default -> "Off";
         };
     }
     private final Action[] map=new Action[Shortcut.values().length];
-    boolean continuous, dwell, reading, eyeScroll;
+    boolean continuous, dwell, reading, eyeScroll, predict;
     final PoseBank poses=new PoseBank();
     boolean expressions() { return get(Shortcut.SMILE)!=Action.NONE || get(Shortcut.BROW)!=Action.NONE; }
     Reach reach=Reach.DEFAULT;

@@ -56,6 +56,7 @@ final class Prefs {
     SessionOptions options(String pkg) {
         SessionOptions config=new SessionOptions();
         config.reach=Reach.decode(data.getString("reach"+rotation(context),null));
+        config.predict=data.getBoolean("predict",false);
         config.eyeScroll=data.getBoolean("eyeScroll",false);
         for(int i=0;i<2;i++) config.poses.models[i]=PoseBank.decode(data.getString("pose"+i,null));
         config.continuous=data.getBoolean("continuous",false);

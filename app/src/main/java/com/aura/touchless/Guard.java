@@ -20,6 +20,7 @@ final class Guard {
         }
         boolean ready(long now) { return permitted && now-since>=250; }
         boolean dashboard(String name) { return name.equals(pkg); }
+        String current() { return permitted ? pkg : null; }
         boolean changing() { return permitted; }
     }
 

@@ -55,6 +55,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
     private String feedback;
 
     @Override public void onCreate(Bundle state) {
+        theme(this);
         super.onCreate(state);
         prefs=new Prefs(this);
         rotation=Prefs.rotation(this);
@@ -105,7 +106,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
             content.addView(tools,toolsArea);
         }
         LinearLayout panel=stack(this,12);
-        panel.setBackground(box(this,0xee101d2d,EDGE,16));
+        panel.setBackground(box(this,light ? 0xf7ffffff : 0xee101d2d,EDGE,16));
         status=text(this,fit==null ? "Practice" : mode==Motion.Mode.HEAD ? "Head calibration" : "Eye calibration",17,MINT,true);
         detail=text(this,"Starting front camera…",14,WHITE,false);
         add(panel,status,0); add(panel,detail,4);
@@ -138,6 +139,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
     }
 
     @Override public void waiting(String message) {
+        if(vision!=null) vision.trace.set(null,null,0);
         if(sketch!=null) sketch.lift();
         if (motion!=null) { motion.reset(); board.park(); }
         detail.setText(message);
@@ -162,6 +164,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
             return;
         }
         if(poses!=null) {
+            board.invalidate();
             int slot=poses.slot;
             if(poses.add(hand,time)) {
                 float[] model=poses.fit(motion.options.poses.models[1-slot]);
@@ -194,6 +197,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
             return;
         }
         if (trainer!=null) {
+            board.invalidate();
             if (trainer.add(hand,time)) {
                 var model=trainer.fit();
                 if (model==null) { failed("Pinch samples overlap. Try slower, steady poses."); return; }
@@ -252,8 +256,9 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
         }
         if (time>=displayAt || out.action!=Motion.Action.NONE) {
             displayAt=time+650;
-            status.setText(pad==null ? getString(R.string.score,hits,taps,Math.round(fps),metrics.average())
-                    : metrics.display(fps));
+            String data=pad==null ? getString(R.string.score,hits,taps,Math.round(fps),metrics.average())
+                    : metrics.display(fps);
+            status.setText(data+(vision.gpu ? " · GPU" : " · CPU"));
         }
         String guide=time-feedbackAt<800 && feedback!=null ? feedback :
                 out.label+(pad==null ? " · "+metrics.percent()+"% detected" : " · Local draft");
@@ -261,6 +266,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
     }
 
     @Override public void delayed() {
+        if(vision!=null) vision.trace.set(null,null,0);
         if(sketch!=null) sketch.lift();
         if (motion!=null) { motion.reset(); board.park(); }
         if (fit!=null) fit.add(null,SystemClock.elapsedRealtime());
@@ -277,6 +283,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
 
     private void release() {
 
+        if(vision!=null) vision.trace.set(null,null,0);
         if(sketch!=null) sketch.lift();
         if (vision!=null) vision.close();
         vision=null;
@@ -301,6 +308,8 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
         }
         @Override protected void onDraw(Canvas c) {
             if(sketch!=null) { sketch.draw(c,getWidth(),getHeight()); super.onDraw(c); return; }
+            if(vision!=null && fit==null && pad==null && reach==null)
+                vision.trace.draw(c,getWidth(),getHeight(),density);
             if (pad!=null || trainer!=null || poses!=null) { super.onDraw(c); return; }
             var point=target();
             float x=point[0]*getWidth(), y=point[1]*getHeight();

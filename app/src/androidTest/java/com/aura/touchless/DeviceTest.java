@@ -266,6 +266,45 @@ public class DeviceTest {
         }
     }
 
+    @Test public void assistantAndCustomizationAreAvailable() {
+        try(var activity=ActivityScenario.launch(MainActivity.class)) {
+            activity.onActivity(a -> {
+                View root=a.findViewById(android.R.id.content);
+                assertTrue(find(root,"Task assistant").isShown());
+                find(root,"Tune").performClick();
+                assertTrue(find(root,"Game points").isShown());
+                assertTrue(find(root,"Cursor style").isShown());
+                assertFalse(((android.widget.Switch)find(root,"Try GPU")).isChecked());
+                assertFalse(((android.widget.Switch)find(root,"Pause on tracking")).isChecked());
+            });
+        }
+        try(var activity=ActivityScenario.launch(TaskActivity.class)) {
+            activity.onActivity(a -> {
+                View root=a.findViewById(android.R.id.content);
+                assertTrue(find(root,"Review steps").isShown());
+                assertTrue(find(root,"Read screen").performClick());
+                assertFalse(Lens.running());
+            });
+        }
+    }
+
+    @Test public void bundledTextRecognitionOnFixture() throws Exception {
+        var b=Bitmap.createBitmap(720,240,Bitmap.Config.ARGB_8888);
+        var c=new android.graphics.Canvas(b);
+        c.drawColor(android.graphics.Color.WHITE);
+        var ink=new android.graphics.Paint(1);
+        ink.setTextSize(86); ink.setColor(android.graphics.Color.BLACK);
+        c.drawText("Search",70,150,ink);
+        var reader=com.google.mlkit.vision.text.TextRecognition.getClient(
+                com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS);
+        try {
+            var output=com.google.android.gms.tasks.Tasks.await(
+                    reader.process(com.google.mlkit.vision.common.InputImage.fromBitmap(b,0)),
+                    50,java.util.concurrent.TimeUnit.SECONDS);
+            assertTrue(output.getText(),Plan.normalized(output.getText()).contains("search"));
+        } finally { reader.close(); b.recycle(); }
+    }
+
     @Test public void packagedPermissionBoundary() throws Exception {
         var info=app.getPackageManager().getPackageInfo(app.getPackageName(),PackageManager.GET_PERMISSIONS);
         var permissions=Arrays.asList(info.requestedPermissions);
@@ -433,6 +472,7 @@ public class DeviceTest {
             // This test runs only on the disposable CI emulator. The second APK's
             // window must acknowledge the gestures at the expected coordinates.
             AtomicInteger drags=new AtomicInteger(), taps=new AtomicInteger(), scrolls=new AtomicInteger(), spreads=new AtomicInteger();
+            AtomicInteger clicks=new AtomicInteger(), drafts=new AtomicInteger();
             AtomicInteger returned=new AtomicInteger(), focused=new AtomicInteger(), reverse=new AtomicInteger();
             ResultReceiver receiver=new ResultReceiver(null) {
                 @Override protected void onReceiveResult(int code,Bundle data) {
@@ -443,6 +483,8 @@ public class DeviceTest {
                     if (code==5) focused.incrementAndGet();
                     if (code==6) reverse.incrementAndGet();
                     if (code==7) drags.incrementAndGet();
+                    if (code==8) clicks.incrementAndGet();
+                    if (code==9) drafts.incrementAndGet();
                     android.util.Log.i("AuraDeviceTest","Target acknowledged "+code);
                 }
             };
@@ -551,6 +593,20 @@ public class DeviceTest {
             assertEquals(1,reverse.get());
             awaitUi(() -> TrackingService.live==null);
             assertTrue(prefs.data.getString("lastReport","").contains("camera retries"));
+            awaitUi(() -> Lens.service!=null);
+            var request=new Intent(app,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            app.startActivity(request);
+            awaitUi(() -> activity.getState()==androidx.lifecycle.Lifecycle.State.RESUMED);
+            activity.onActivity(a -> {
+                assertFalse(Lens.service.begin("com.example.bank",Plan.parse("Read screen")));
+                assertTrue(Lens.service.begin(target,Plan.parse("tap search then type sample note")));
+                a.startActivity(new Intent(probe).putExtra("agent",true));
+            });
+            awaitUi(() -> drafts.get()>0 || !Lens.running());
+            assertEquals(Lens.outcome,1,clicks.get());
+            assertEquals(Lens.outcome,1,drafts.get());
+            android.util.Log.i("AuraDeviceTest","Agent verified Search and a single draft in the isolated app");
+            instrumentation.runOnMainSync(() -> Lens.service.cancel("Test complete"));
         } finally {
             instrumentation.runOnMainSync(() -> {
                 if (TrackingService.live!=null) TrackingService.live.end("Test cleanup");

@@ -44,6 +44,10 @@ final class Vision implements AutoCloseable {
     private final Listener listener;
     private final Motion.Mode mode;
     private final SessionOptions.Speed speed;
+    final Trace trace=new Trace();
+    private final boolean showTrace, boost;
+    volatile boolean gpu;
+    final Exposure exposure=new Exposure();
     private final boolean expressions;
     private final Telemetry.Pace pace=new Telemetry.Pace();
     int retries, heat;
@@ -71,6 +75,10 @@ final class Vision implements AutoCloseable {
     Vision(Context ctx, Motion.Mode mode, SessionOptions.Speed speed, Listener listener) {
         this.app=ctx.getApplicationContext();
         this.mode=mode;
+        var settings=new Prefs(ctx).data;
+        showTrace=ctx instanceof PracticeActivity && settings.getBoolean("mesh",true);
+        boost=settings.getBoolean("boost",false);
+        gpu=settings.getBoolean("gpu",false);
         expressions=!mode.manual() && new Prefs(ctx).expressions();
         this.listener=listener;
         this.speed=speed;
@@ -85,15 +93,10 @@ final class Vision implements AutoCloseable {
         WORKER.execute(() -> {
             if (closed) return;
             try {
-                if (!mode.wink()) {
-                    hand=HandLandmarker.createFromOptions(app,HandLandmarker.HandLandmarkerOptions.builder()
-                            .setBaseOptions(model("hand")).setNumHands(1)
-                            .setRunningMode(RunningMode.VIDEO).build());
-                }
-                if (!mode.manual()) {
-                    face=FaceLandmarker.createFromOptions(app,FaceLandmarker.FaceLandmarkerOptions.builder()
-                            .setBaseOptions(model("face")).setNumFaces(1).setOutputFaceBlendshapes(expressions)
-                            .setRunningMode(RunningMode.VIDEO).build());
+                try { loadModels(); }
+                catch(RuntimeException | LinkageError unsupported) {
+                    if(!gpu) throw unsupported;
+                    releaseModels(); gpu=false; loadModels();
                 }
                 ui.post(() -> {
                     if (closed) return;
@@ -107,8 +110,30 @@ final class Vision implements AutoCloseable {
         });
     }
 
-    private static BaseOptions model(String name) {
-        return BaseOptions.builder().setModelAssetPath(name+"_landmarker.task").build();
+    private void loadModels() {
+        if (!mode.wink()) {
+            hand=HandLandmarker.createFromOptions(app,HandLandmarker.HandLandmarkerOptions.builder()
+                    .setBaseOptions(model("hand")).setNumHands(1)
+                    .setRunningMode(RunningMode.VIDEO).build());
+        }
+        if (!mode.manual()) {
+            face=FaceLandmarker.createFromOptions(app,FaceLandmarker.FaceLandmarkerOptions.builder()
+                    .setBaseOptions(model("face")).setNumFaces(1).setOutputFaceBlendshapes(expressions)
+                    .setRunningMode(RunningMode.VIDEO).build());
+        }
+    }
+
+    private void releaseModels() {
+        var oldHand=hand; var oldFace=face;
+        hand=null; face=null;
+        try { if(oldHand!=null) oldHand.close(); }
+        finally { if(oldFace!=null) oldFace.close(); }
+    }
+
+    private BaseOptions model(String name) {
+        var b=BaseOptions.builder().setModelAssetPath(name+"_landmarker.task");
+        if(gpu) b.setDelegate(com.google.mediapipe.tasks.core.Delegate.GPU);
+        return b.build();
     }
 
     void rotate(int target) {
@@ -238,6 +263,7 @@ final class Vision implements AutoCloseable {
             previous=time;
             analyzingSince=time;
             bitmap=frame.toBitmap();
+            if(boost && currentHeat<2) bitmap=exposure.adjust(bitmap,time);
             int width=bitmap.getWidth();
             float aspect=(float)bitmap.getHeight()/width;
             var image=new BitmapImageBuilder(bitmap).build();
@@ -245,8 +271,8 @@ final class Vision implements AutoCloseable {
                 var hands=hand==null ? null : hand.detectForVideo(image,time).landmarks();
                 var result=face==null ? null : face.detectForVideo(image,time);
                 var faces=result==null ? null : result.faceLandmarks();
-                Signals.Hand h=hands==null || hands.isEmpty() ? null :
-                        Signals.hand(coords(hands.get(0),aspect),aspect);
+                float[] handPoints=hands==null || hands.isEmpty() ? null : coords(hands.get(0),aspect);
+                Signals.Hand h=Signals.hand(handPoints,aspect);
                 float[] facePoints=faces==null || faces.isEmpty() ? null : coords(faces.get(0),aspect);
                 Signals.Eyes e=mode==Motion.Mode.HEAD ? Signals.head(facePoints) : Signals.eyes(facePoints);
                 if(e!=null && expressions && result.faceBlendshapes().isPresent()) {
@@ -266,10 +292,18 @@ final class Vision implements AutoCloseable {
                     limited=interval>speed.ms;
                     reason="No camera frames";
                     if (delivered-time>=250) listener.delayed();
-                    else listener.sample(time,h,e);
+                    else {
+                        if(showTrace) trace.set(handPoints,facePoints,aspect);
+                        listener.sample(time,h,e);
+                    }
                 });
             } finally { image.close(); }
         } catch (RuntimeException e) {
+            if(gpu && !closed && id==generation) {
+                gpu=false;
+                try { releaseModels(); loadModels(); }
+                catch(RuntimeException | LinkageError error) { ui.post(() -> fatal("CPU fallback failed")); return; }
+            }
             ui.post(() -> recover("Camera analysis interrupted",id));
         } catch (LinkageError error) {
             ui.post(() -> fatal("Vision library unavailable on this device"));
@@ -292,9 +326,6 @@ final class Vision implements AutoCloseable {
         ui.removeCallbacks(watch);
         unbind();
         owner=null; view=null;
-        WORKER.execute(() -> {
-            try { if (hand!=null) hand.close(); }
-            finally { if (face!=null) face.close(); }
-        });
+        WORKER.execute(this::releaseModels);
     }
 }

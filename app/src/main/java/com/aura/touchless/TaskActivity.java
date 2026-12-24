@@ -27,6 +27,7 @@ public final class TaskActivity extends ComponentActivity {
     private Thread worker;
 
     @Override protected void onCreate(Bundle state) {
+        theme(this);
         super.onCreate(state);
         prefs=new Prefs(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);

@@ -17,9 +17,9 @@ trap 'adb -e shell settings delete secure enabled_accessibility_services' EXIT
 # once the non-suppressing automation connection and visible dashboard are ready.
 adb -e shell am instrument -w -e ciSession true dev.aura.controltest/androidx.test.runner.AndroidJUnitRunner | tee device-results.txt &
 runner=$!
-for i in {1..90}; do
+for i in {1..200}; do
     if adb -e logcat -d -s AuraDeviceTest:I | grep -q 'FixtureReady'; then
-        adb -e shell settings put secure enabled_accessibility_services "$pkg/com.aura.touchless.AuraAccessibility"
+        adb -e shell settings put secure enabled_accessibility_services "$pkg/com.aura.touchless.AuraAccessibility:$pkg/com.aura.touchless.Lens"
         adb -e shell settings put secure accessibility_enabled 1
         break
     fi
@@ -28,7 +28,7 @@ for i in {1..90}; do
 done
 wait "$runner"
 adb -e logcat -d -s AuraDeviceTest:I
-if ! grep -Fq 'OK (11 tests)' device-results.txt; then
+if ! grep -Fq 'OK (13 tests)' device-results.txt; then
     adb -e shell dumpsys accessibility | grep -Ei 'aura|enabledservices|boundservices' | tail -20 || true
     adb -e logcat -d | grep -Ei "CameraX|camera2cameraimpl|androidruntime|CameraDevice-|CameraService|camera capture|denied|MediaPipe|permission|camera unavailable|CameraValidator|CameraAccessException" | tail -65 || true
     exit 1

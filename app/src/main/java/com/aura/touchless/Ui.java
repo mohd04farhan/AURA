@@ -15,9 +15,32 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 final class Ui {
-    static final int BG=0xff080e19, PANEL=0xff131e2e, EDGE=0xff25354c, MINT=0xff64f2cd,
+    static int BG=0xff080e19, PANEL=0xff131e2e, EDGE=0xff25354c, MINT=0xff64f2cd,
             WHITE=0xfff3f7ff, MUTED=0xffacbed4, AMBER=0xffffcc89, RED=0xffffa0a8, BLUE=0xff89c5ff;
 
+    static boolean light;
+    static void theme(android.app.Activity a) {
+        light=new Prefs(a).data.getBoolean("light",false);
+        BG=light ? 0xffeaf3f7 : 0xff080e19;
+        PANEL=light ? 0xfffaffff : 0xff131e2e;
+        EDGE=light ? 0xffc4dce5 : 0xff25354c;
+        WHITE=light ? 0xff102138 : 0xfff3f7ff;
+        MINT=light ? 0xff00695c : 0xff64f2cd;
+        MUTED=light ? 0xff435c72 : 0xffacbed4;
+        AMBER=light ? 0xff8b4500 : 0xffffcc89;
+        RED=light ? 0xff972037 : 0xffffa0a8;
+        BLUE=light ? 0xff145095 : 0xff89c5ff;
+        a.getWindow().getDecorView().setSystemUiVisibility(light ?
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
+    }
+    static GradientDrawable glass(Context c,boolean hero) {
+        int[] palette=light ? (hero ? new int[]{0xffc0f6e7,0xfff4ffff,0xffdbe6ff} :
+                new int[]{0xeaffffff,0xdaf5fcff}) : (hero ? new int[]{0xff16414b,0xff102336,0xff212343} :
+                new int[]{0xdf1e3244,0xe6111c2f});
+        var d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,palette);
+        d.setCornerRadius(dp(c,24)); d.setStroke(dp(c,1),light ? 0xbdffffff : 0x4746dace);
+        return d;
+    }
     static int dp(Context c, float n) {
         return Math.round(n*c.getResources().getDisplayMetrics().density);
     }
@@ -100,10 +123,16 @@ final class Ui {
     static class Pointer extends View {
         final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
         final float density;
+        final int size, colorChoice;
+        final boolean cross;
         final CursorState cursor=new CursorState();
         long flash;
         Pointer(Context c) {
             super(c);
+            var prefs=new Prefs(c).data;
+            size=prefs.getInt("cursorSize",15);
+            colorChoice=prefs.getInt("cursorColor",0xff64e9ff);
+            cross=prefs.getBoolean("cross",false);
             density=c.getResources().getDisplayMetrics().density;
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
@@ -126,9 +155,9 @@ final class Ui {
         @Override protected void onDraw(Canvas canvas) {
             if (!cursor.shown() || getWidth()<=2 || getHeight()<=2) return;
             Motion.Output live=cursor.live();
-            float x=px(), y=py(), radius=15*density;
+            float x=px(), y=py(), radius=size*density;
             int color=live==null ? AMBER : (live.pinched || android.os.SystemClock.elapsedRealtime()<flash)
-                    ? 0xff46ff91 : 0xff64e9ff;
+                    ? 0xff46ff91 : colorChoice;
             ink.setStyle(Paint.Style.FILL);
             ink.setColor(0x80112432);
             canvas.drawCircle(x,y,radius+density,ink);
@@ -141,7 +170,10 @@ final class Ui {
                 for (int i=0;i<4;i++) canvas.drawArc(x-radius,y-radius,x+radius,y+radius,90*i+9,72,false,ink);
                 return;
             }
-            canvas.drawCircle(x,y,radius,ink);
+            if(cross) {
+                canvas.drawLine(x-radius,y,x+radius,y,ink);
+                canvas.drawLine(x,y-radius,x,y+radius,ink);
+            } else canvas.drawCircle(x,y,radius,ink);
             if (live.progress>0) {
                 float d=radius+4*density;
                 ink.setColor(AMBER);

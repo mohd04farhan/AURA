@@ -37,6 +37,8 @@ public final class MainActivity extends ComponentActivity {
     private Orbit orbit;
     private Button train,profiles,draw,reach,poseA,poseB,forgetReach;
     private Switch eyeScroll;
+    private LinearLayout preferences;
+    private TextView liveStats;
     private Switch dwell,reading;
     private String profile;
     private Prefs prefs;
@@ -51,6 +53,7 @@ public final class MainActivity extends ComponentActivity {
     private long startingUntil;
 
     @Override public void onCreate(Bundle saved) {
+        theme(this);
         super.onCreate(saved);
         prefs=new Prefs(this);
         TrackingService.channel(this);
@@ -60,7 +63,9 @@ public final class MainActivity extends ComponentActivity {
         getWindow().setNavigationBarColor(BG);
 
         LinearLayout page=stack(this,0);
-        page.setBackgroundColor(BG);
+        page.setBackground(new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                light ? new int[]{0xffc6ebe9,BG,0xffd5e2f9} : new int[]{0xff0d2532,BG,0xff100f25}));
         safeInsets(page);
         island=new ControlIsland(this);
         var islandParams=new LinearLayout.LayoutParams(island.width(),-2);
@@ -89,11 +94,11 @@ public final class MainActivity extends ComponentActivity {
         TextView badge=text(this,"V6   •   BETA",11,MINT,true);
         badge.setLetterSpacing(.1f);
         header.addView(badge);
-        badge.setBackground(box(this,0xff113234,0xff23514f,16));
+        badge.setBackground(box(this,PANEL,EDGE,16));
         badge.setPadding(dp(this,12),dp(this,7),dp(this,12),dp(this,7));
         add(root,header,2);
         var strip=row(this);
-        strip.setBackground(box(this,0xff101a29,EDGE,18));
+        strip.setBackground(box(this,BG,EDGE,18));
         String[] names={"Control","Tune","Guide"};
         for(int i=0;i<3;i++) {
             final int n=i;
@@ -106,12 +111,7 @@ public final class MainActivity extends ComponentActivity {
         selectTab(0);
         LinearLayout body=sections[0];
         LinearLayout hero=card();
-        var surface=new android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                new int[]{0xff12363f,0xff101d31,0xff18203a});
-        surface.setCornerRadius(dp(this,24));
-        surface.setStroke(dp(this,1),0xff285159);
-        hero.setBackground(surface);
+        hero.setBackground(glass(this,true));
         LinearLayout summary=row(this), copy=stack(this,0);
         orbit=new Orbit(this);
         state=text(this,"ON DEVICE",12,MINT,true);
@@ -152,6 +152,11 @@ public final class MainActivity extends ComponentActivity {
         home.setVisibility(View.GONE);
         add(hero,home,8);
         add(body,hero,20);
+        liveStats=text(this,"",14,MINT,true);
+        liveStats.setGravity(Gravity.CENTER);
+        liveStats.setPadding(0,dp(this,12),0,dp(this,12));
+        liveStats.setBackground(box(this,BG,EDGE,14));
+        add(body,liveStats,12);
         var task=card();
         add(task,text(this,"AURA   /   ASSIST",12,MINT,true),0);
         add(task,text(this,"One app, one task",21,WHITE,true),6);
@@ -181,6 +186,25 @@ public final class MainActivity extends ComponentActivity {
         add(body,setup,10);
 
         body=sections[1];
+        add(body,heading("Appearance & tracking"),20);
+        preferences=card();
+        var appearance=option("Light theme","light",light);
+        appearance.setOnCheckedChangeListener((v,checked) -> {
+            prefs.data.edit().putBoolean("light",checked).apply();
+            recreate();
+        });
+        add(preferences,appearance,0);
+        add(preferences,button(this,"Favorite app",BG,v -> Shortcuts.favorite(this,prefs)),6);
+        add(preferences,button(this,"Game points",BG,v -> Shortcuts.game(this,prefs)),6);
+        add(preferences,button(this,"Brightness access",BG,v -> Shortcuts.permission(this)),6);
+        add(preferences,button(this,"Cursor style",BG,v -> styleCursor()),6);
+        add(preferences,option("Practice landmarks","mesh",prefs.data.getBoolean("mesh",true)),8);
+        add(preferences,option("Predict hand movement","predict",prefs.data.getBoolean("predict",false)),4);
+        add(preferences,option("Low-light boost","boost",prefs.data.getBoolean("boost",false)),4);
+        add(preferences,option("Try GPU acceleration","gpu",prefs.data.getBoolean("gpu",false)),4);
+        add(preferences,option("Pause on tracking loss","away",prefs.data.getBoolean("away",false)),4);
+        add(preferences,text(this,"Optional pause releases the camera after 15 seconds away. Compare CPU and GPU in Practice. Low-light boost can use more battery.",14,MUTED,false),6);
+        add(body,preferences,10);
         add(body,heading("Personal controls"),20);
         var learn=card();
         reach=button(this,"Calibrate hand range",BG,v -> request(REACH));
@@ -267,12 +291,24 @@ public final class MainActivity extends ComponentActivity {
         guide(guide,"Zoom","Hold two fingers upright and spread them apart or bring them together. Keep their midpoint steady. Zoom works in supported apps.");
         guide(guide,"Home & pause","By default, hold a fist for about 1 second for Home. You can also use Back, Home, ↑ and ↓ in the island in a chosen app. Use Pause to turn the camera off.");
         guide(guide,"Eyes & hybrid","Keep the phone still. In Eyes mode, close one eye for 0.5–1 second and reopen to tap. Wink on the extra keys for navigation. In Hybrid, look and pinch. If aim drifts, press Center in the island and look at the center dot.");
-        guide(guide,"Voice","Press Mic. Hold your aim still and say Tap here, or say Home, Back, Recent apps, Scroll up, Scroll down, Zoom in, Zoom out, Pause or Stop.");
+        guide(guide,"Extra controls","In Tune, choose a favorite app, then map Open favorite to a gesture. Use it on Home. You can also map volume and manual brightness. Game points must be set for each game and orientation, then assigned in App gesture profiles.");
+        guide(guide,"Voice","Press Mic. Hold your aim still and say Tap here, or say Home, Back, Recent apps, Scroll up, Scroll down, Zoom in, Zoom out, Volume up, Volume down, Brighter, Dimmer, Open favorite, Pause or Stop.");
         guide(guide,"End a session","Use Stop in the island or notification. Tap ↕ to move the pill. Screen lock ends tracking. Eye mode needs calibration for each orientation.");
         add(body,guide,10);
         add(body,text(this,"Front camera processing stays on this phone. Local settings, learned measurements and the last session summary stay on this device.",13,MUTED,false),18);
     }
 
+    private void styleCursor() {
+        String[] rows={"Small ring","Classic ring","Large ring","Crosshair","Ice blue","Mint","Amber","Pink"};
+        int[] colors={0xff64e9ff,0xff6fffc3,0xffffbd58,0xffff88ce};
+        new AlertDialog.Builder(this).setTitle("Cursor • choose a shape or color")
+                .setItems(rows,(d,i) -> {
+                    var e=prefs.data.edit();
+                    if(i<4) e.putInt("cursorSize",i==0 ? 10 : i==2 ? 23 : 15).putBoolean("cross",i==3);
+                    else e.putInt("cursorColor",colors[i-4]);
+                    e.apply(); toast(rows[i]+" • open Practice to try");
+                }).show();
+    }
     private void report() {
         String value=prefs.data.getString("lastReport",null);
         var dialog=new AlertDialog.Builder(this).setTitle("Last session report")
@@ -314,7 +350,7 @@ public final class MainActivity extends ComponentActivity {
     private TextView heading(String s) { return text(this,s,19,WHITE,true); }
     private LinearLayout card() {
         var view=stack(this,16);
-        view.setBackground(box(this,PANEL,EDGE,20));
+        view.setBackground(glass(this,false));
         return view;
     }
     private void guide(LinearLayout group,String name,String how) {
@@ -389,6 +425,9 @@ public final class MainActivity extends ComponentActivity {
         permissions.setTextColor(enabled ? MINT : AMBER);
         for (View v:new View[]{accessibility,choose,speed,shortcuts,profiles,train,reach,forgetReach,poseA,poseB,eyeScroll,dwell,reading,continuous,autoCenter,gesturePause,clear}) v.setEnabled(idle);
         voice.setEnabled(idle && speech);
+        for(int i=0;i<preferences.getChildCount();i++) preferences.getChildAt(i).setEnabled(idle);
+        liveStats.setVisibility(running ? View.VISIBLE : View.GONE);
+        if(running) liveStats.setText(service.diagnostic());
     }
 
     private final Runnable tick=new Runnable() {
@@ -441,7 +480,8 @@ public final class MainActivity extends ComponentActivity {
     }
 
     private void assign(SessionOptions.Shortcut key) {
-        var choices=SessionOptions.CHOICES;
+        var choices=profile!=null ? SessionOptions.CHOICES : java.util.Arrays.stream(SessionOptions.CHOICES)
+                .filter(a -> a!=Motion.Action.PAD_A && a!=Motion.Action.PAD_B).toArray(Motion.Action[]::new);
         var current=prefs.options(profile).get(key);
         String[] labels=new String[choices.length];
         int selected=0;
