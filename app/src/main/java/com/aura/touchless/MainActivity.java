@@ -287,14 +287,11 @@ public final class MainActivity extends ComponentActivity {
                         if(!trained) { toast("Learn this pose first"); return; }
                         profile=null; assign(key);
                     } else {
-                        forgetPose(slot,key); toast("Pose and assignments cleared");
+                        prefs.clearPose(slot,key); toast("Pose and assignments cleared");
                     }
                 }).setNegativeButton("Close",null).show();
     }
 
-    private void forgetPose(int slot,SessionOptions.Shortcut key) {
-        prefs.clearPose(slot,key);
-    }
 
     private void selectTab(int index) {
         for(int i=0;i<tabs.length;i++) {

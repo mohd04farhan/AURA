@@ -19,7 +19,7 @@ final class Telemetry {
         totalAge+=age;
         worst=Math.max(worst,age);
         if (valid) detected++;
-        if (found && !valid || last>=0 && time-last>650) gaps++;
+        if ((found && !valid) || (last>=0 && time-last>650)) gaps++;
         found=valid;
         last=time;
         peakThermal=Math.max(peakThermal,heat);

@@ -28,6 +28,7 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
     private PoseBank.Trainer poses;
     private Reach.Trainer reach;
     private Sketch sketch;
+    private Board board;
     private final androidx.activity.result.ActivityResultLauncher<String> save=registerForActivityResult(
             new androidx.activity.result.contract.ActivityResultContracts.CreateDocument("image/png"),uri -> {
                 if(uri==null || sketch==null || sketch.strokes.isEmpty()) return;
@@ -44,7 +45,6 @@ public final class PracticeActivity extends ComponentActivity implements Vision.
                 },"save-ink").start();
             });
     private PreviewView camera;
-    private Board board;
     private TypingPad pad;
     private SessionOptions.Stats metrics;
     private TextView status, detail;
